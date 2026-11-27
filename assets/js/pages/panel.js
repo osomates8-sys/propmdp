@@ -21,8 +21,10 @@ const app = $('#app');
 const INV_KEY = 'lf_invitacion';
 const urlInv = new URLSearchParams(location.search).get('invitacion');
 if (urlInv) { try { localStorage.setItem(INV_KEY, urlInv); } catch { /* nada */ } }
-const invCode = () => { try { return localStorage.getItem(INV_KEY); } catch { return urlInv; } };
-const clearInv = () => { try { localStorage.removeItem(INV_KEY); } catch { /* nada */ } };
+let invMem = urlInv;
+const invCode = () => { try { return localStorage.getItem(INV_KEY) || invMem; } catch { return invMem; } };
+const rememberInv = (code) => { invMem = code; try { localStorage.setItem(INV_KEY, code); } catch { /* nada */ } };
+const clearInv = () => { invMem = null; try { localStorage.removeItem(INV_KEY); } catch { /* nada */ } };
 
 const goHome = () => { if (location.hash) location.hash = ''; else route(); };
 const btnBusy = (b, busy, txt) => { b.disabled = busy; if (txt) b.textContent = txt; };
@@ -40,6 +42,9 @@ async function route() {
 async function routeInner() {
   const user = await currentUser().catch(() => null);
   if (!user) return renderAuth();
+  // Si se registró con invitación, el código quedó guardado en su cuenta.
+  const metaInv = user.user_metadata?.invitacion;
+  if (metaInv && !invCode()) rememberInv(metaInv);
   const agency = await getMyAgency().catch(() => null);
   if (!agency) return renderAgencyForm(null, true);
   const h = location.hash;
@@ -110,7 +115,7 @@ async function renderAuth() {
       if (mode === 'login') {
         await signIn(email, pass);
       } else {
-        const r = await signUp(email, pass);
+        const r = await signUp(email, pass, inv?.valid ? invCode() : null);
         if (r?.needsConfirmation) {
           msg(`Listo. Te mandamos un mail a <b>${esc(email)}</b> para confirmar la cuenta. Después volvé a esta página e ingresá.`, 'ok');
           btnBusy(b, false, 'Crear cuenta');

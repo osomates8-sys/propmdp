@@ -205,11 +205,15 @@ export async function signIn(email, password) {
   return data.user;
 }
 
-export async function signUp(email, password) {
+export async function signUp(email, password, invitation = null) {
   if (DEMO) return signIn(email, password);
   const c = await sb();
+  // La invitación viaja guardada en la cuenta y en el link de confirmación,
+  // así no se pierde si el mail se abre en otro navegador o en el celular.
+  const back = location.origin + location.pathname + (invitation ? `?invitacion=${encodeURIComponent(invitation)}` : '');
   const { data, error } = await c.auth.signUp({
-    email, password, options: { emailRedirectTo: location.origin + location.pathname },
+    email, password,
+    options: { emailRedirectTo: back, data: invitation ? { invitacion: invitation } : {} },
   });
   if (error) throw new Error(traducirError(error.message));
   return { user: data.user, needsConfirmation: !data.session };

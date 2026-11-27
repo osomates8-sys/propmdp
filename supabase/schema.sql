@@ -226,6 +226,28 @@ revoke execute on function public.redeem_invitation(text) from public, anon;
 grant execute on function public.redeem_invitation(text) to authenticated;
 revoke execute on function private.protect_agency(), private.protect_property() from public, anon, authenticated;
 
+-- Respaldo: si la cuenta se creó con invitación (queda en sus metadatos),
+-- la inmobiliaria se aprueba sola al crearse, aunque la página falle.
+create or replace function private.auto_redeem_invitation() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare v_code text;
+begin
+  select raw_user_meta_data->>'invitacion' into v_code from auth.users where id = new.owner;
+  if v_code is not null then
+    update public.invitations set used_by = new.id, used_at = now()
+      where code = v_code and used_at is null;
+    if found then
+      update public.agencies set approved = true where id = new.id;
+    end if;
+  end if;
+  return null;
+end $$;
+revoke execute on function private.auto_redeem_invitation() from public, anon, authenticated;
+
+drop trigger if exists agencies_auto_redeem on public.agencies;
+create trigger agencies_auto_redeem after insert on public.agencies
+  for each row execute function private.auto_redeem_invitation();
+
 -- ---------- Fotos (Storage) ------------------------------------------
 -- Cada inmobiliaria sube a la carpeta  fotos/<id de su inmobiliaria>/...
 
