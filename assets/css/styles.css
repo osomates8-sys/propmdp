@@ -325,3 +325,23 @@ td select { min-height: 34px; padding: .3em .5em; width: auto; font-size: .88rem
 .toast-err { background: var(--danger); }
 .spinner { width: 28px; height: 28px; border: 3px solid var(--line); border-top-color: var(--sea); border-radius: 50%; animation: spin .8s linear infinite; margin: 40px auto; }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+/* ---------- Ventana emergente y destacados ---------- */
+.modal-bg { position: fixed; inset: 0; background: rgba(11, 12, 14, .55); z-index: 2500; display: flex; align-items: center; justify-content: center; padding: 16px; }
+.modal { background: #fff; border-radius: 16px; padding: 24px; width: 100%; max-width: 460px; max-height: calc(100vh - 32px); overflow: auto; position: relative; box-shadow: var(--shadow-lg); }
+.modal h2 { font-size: 1.25rem; padding-right: 28px; }
+.modal-x { position: absolute; top: 12px; right: 12px; width: 36px; height: 36px; border: 0; background: var(--sand); border-radius: 50%; font-size: 1.3rem; cursor: pointer; }
+.plans { display: grid; gap: 10px; margin: 14px 0; }
+.plan { display: flex; align-items: center; gap: 12px; border: 1.5px solid var(--line); border-radius: 12px; padding: 14px; cursor: pointer; }
+.plan:has(input:checked) { border-color: var(--accent); background: var(--sky); }
+.plan input { width: 18px; height: 18px; min-height: 0; accent-color: var(--accent); }
+.plan b { font-size: 1.05rem; }
+.plan .plan-price { margin-left: auto; font-weight: 800; font-size: 1.1rem; }
+.plan small { display: block; color: var(--muted); }
+.feat-cell { font-size: .85rem; white-space: nowrap; }
+.feat-on { color: var(--ink); font-weight: 700; }
+.feat-pend { color: var(--warn); font-weight: 600; }
+.tab-count { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--accent); color: #fff; font-size: .75rem; margin-left: 6px; }
+.plan-row { display: grid; grid-template-columns: 1fr 1fr auto auto; gap: 8px; align-items: center; margin-bottom: 8px; }
+.plan-row input { min-height: 40px; }
+@media (max-width: 520px) { .plan-row { grid-template-columns: 1fr 1fr; } }

@@ -130,11 +130,14 @@ export async function searchMapPoints(f = {}) {
   return items;
 }
 
+export const isFeatured = (p) => !!p.featured && (!p.featured_until || new Date(p.featured_until) > new Date());
+
 export async function getFeatured(limit = 8) {
-  if (DEMO) return demoPublic().filter((p) => p.featured).sort(sorter()).slice(0, limit);
+  if (DEMO) return demoPublic().filter(isFeatured).sort(sorter()).slice(0, limit);
   const c = await sb();
   return check(await c.from('properties').select(SELECT).in('status', PUBLIC_STATUSES)
-    .eq('featured', true).order('created_at', { ascending: false }).limit(limit));
+    .eq('featured', true).or(`featured_until.is.null,featured_until.gt.${new Date().toISOString()}`)
+    .order('featured_until', { ascending: false, nullsFirst: true }).limit(limit));
 }
 
 export async function getLatest(limit = 8) {
@@ -393,7 +396,7 @@ export async function adminSetApproved(id, approved) {
 export async function adminListProperties() {
   if (DEMO) return demoProps();
   const c = await sb();
-  return check(await c.from('properties').select('id,title,operation,type,price,currency,status,featured,views,neighborhood,created_at,agency:agencies(name)')
+  return check(await c.from('properties').select('id,title,operation,type,price,currency,status,featured,featured_until,views,neighborhood,created_at,agency:agencies(name)')
     .order('created_at', { ascending: false }).limit(1000));
 }
 
@@ -405,7 +408,8 @@ export async function adminSetFeatured(id, featured) {
     demoSave(s); return;
   }
   const c = await sb();
-  check(await c.from('properties').update({ featured }).eq('id', id));
+  // Destacado manual del administrador: sin vencimiento.
+  check(await c.from('properties').update({ featured, featured_until: null }).eq('id', id));
 }
 
 // ---------------------------------------------------------------------
@@ -459,6 +463,109 @@ export async function adminDeleteInvitation(code) {
   if (DEMO) { const s = demoState(); s.invites = (s.invites || []).filter((i) => i.code !== code); demoSave(s); return; }
   const c = await sb();
   check(await c.from('invitations').delete().eq('code', code));
+}
+
+// ---------------------------------------------------------------------
+// Destacados pagos
+// ---------------------------------------------------------------------
+const DEMO_PLANS = [{ id: 1, days: 7, price: 9000, active: true }, { id: 2, days: 15, price: 15000, active: true }, { id: 3, days: 30, price: 25000, active: true }];
+
+export async function listPlans(all = false) {
+  if (DEMO) { const s = demoState(); return (s.plans || DEMO_PLANS).filter((x) => all || x.active).sort((a, b) => a.days - b.days); }
+  const c = await sb();
+  let q = c.from('feature_plans').select('*').order('days');
+  if (!all) q = q.eq('active', true);
+  return check(await q);
+}
+
+export async function adminSavePlan(plan) {
+  if (DEMO) {
+    const s = demoState(); s.plans = s.plans || [...DEMO_PLANS];
+    if (plan.id) s.plans = s.plans.map((x) => (x.id === plan.id ? { ...x, ...plan } : x));
+    else s.plans.push({ ...plan, id: Date.now(), active: true });
+    demoSave(s); return;
+  }
+  const c = await sb();
+  if (plan.id) { const { id, ...rest } = plan; check(await c.from('feature_plans').update(rest).eq('id', id)); }
+  else check(await c.from('feature_plans').insert({ days: plan.days, price: plan.price }));
+}
+
+export async function adminDeletePlan(id) {
+  if (DEMO) { const s = demoState(); s.plans = (s.plans || [...DEMO_PLANS]).filter((x) => x.id !== id); demoSave(s); return; }
+  const c = await sb();
+  check(await c.from('feature_plans').delete().eq('id', id));
+}
+
+export async function getSetting(key) {
+  if (DEMO) return (demoState().settings || {})[key] ?? 'Te vamos a escribir por WhatsApp con los datos para el pago. Cuando se acredite, el destacado se activa.';
+  const c = await sb();
+  const row = check(await c.from('settings').select('value').eq('key', key).maybeSingle());
+  return row?.value ?? '';
+}
+
+export async function adminSetSetting(key, value) {
+  if (DEMO) { const s = demoState(); s.settings = { ...(s.settings || {}), [key]: value }; demoSave(s); return; }
+  const c = await sb();
+  check(await c.from('settings').upsert({ key, value }));
+}
+
+export async function requestFeature(propertyId, planId) {
+  if (DEMO) {
+    const s = demoState(); const plan = (s.plans || DEMO_PLANS).find((x) => x.id === planId);
+    s.requests = s.requests || [];
+    if (s.requests.some((r) => r.property_id === propertyId && r.status === 'pendiente')) throw new Error('Ya hay un pedido pendiente para esta propiedad.');
+    s.requests.unshift({ id: Date.now(), property_id: propertyId, agency_id: s.agency?.id, days: plan.days, price: plan.price, status: 'pendiente', created_at: new Date().toISOString() });
+    demoSave(s); return;
+  }
+  const c = await sb();
+  const { error } = await c.rpc('request_feature', { p_property: propertyId, p_plan: planId });
+  if (error) throw new Error(error.message);
+}
+
+export async function cancelFeatureRequest(id) {
+  if (DEMO) { const s = demoState(); (s.requests || []).forEach((r) => { if (r.id === id && r.status === 'pendiente') r.status = 'cancelado'; }); demoSave(s); return; }
+  const c = await sb();
+  const { error } = await c.rpc('cancel_feature_request', { p_request: id });
+  if (error) throw new Error(error.message);
+}
+
+export async function listMyFeatureRequests() {
+  if (DEMO) return demoState().requests || [];
+  const ag = await getMyAgency(); if (!ag) return [];
+  const c = await sb();
+  return check(await c.from('feature_requests').select('*').eq('agency_id', ag.id).order('created_at', { ascending: false }).limit(200));
+}
+
+export async function adminListFeatureRequests() {
+  if (DEMO) {
+    const props = demoProps();
+    return (demoState().requests || []).map((r) => {
+      const p = props.find((x) => x.id === r.property_id);
+      return { ...r, property: p ? { id: p.id, title: p.title } : null, agency: p?.agency || null };
+    });
+  }
+  const c = await sb();
+  return check(await c.from('feature_requests')
+    .select('*, property:properties(id,title,featured,featured_until), agency:agencies(name,whatsapp)')
+    .order('created_at', { ascending: false }).limit(300));
+}
+
+export async function adminDecideFeature(id, approve) {
+  if (DEMO) {
+    const s = demoState(); const r = (s.requests || []).find((x) => x.id === id);
+    if (r && r.status === 'pendiente') {
+      r.status = approve ? 'aprobado' : 'rechazado';
+      if (approve) {
+        const until = new Date(Date.now() + r.days * 86400000).toISOString(); r.ends_at = until;
+        const own = s.props.find((x) => x.id === r.property_id);
+        if (own) { own.featured = true; own.featured_until = until; } else s.overrides[r.property_id] = { ...(s.overrides[r.property_id] || {}), featured: true, featured_until: until };
+      }
+    }
+    demoSave(s); return;
+  }
+  const c = await sb();
+  const { error } = await c.rpc('decide_feature_request', { p_request: id, p_approve: approve });
+  if (error) throw new Error(error.message);
 }
 
 export function resetDemo() { try { localStorage.removeItem(LS_KEY); } catch { /* nada */ } }

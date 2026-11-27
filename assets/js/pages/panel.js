@@ -6,10 +6,11 @@ import {
   DEMO, currentUser, signIn, signUp, signOut, resetPassword, getMyAgency, saveMyAgency,
   listMyProperties, getMyProperty, saveProperty, setPropertyStatus, deleteProperty, uploadPhoto,
   checkInvitation, redeemInvitation, isAdmin,
+  isFeatured, listPlans, getSetting, requestFeature, cancelFeatureRequest, listMyFeatureRequests,
 } from '../data.js';
 import {
   $, $$, esc, mountLayout, optionList, icon, fmtNum, fmtPrice, photoOf, toast, setMeta,
-  loadLeaflet, baseMap, propUrl,
+  loadLeaflet, baseMap, propUrl, modal, fmtDate, waLink,
 } from '../ui.js';
 
 mountLayout();
@@ -225,7 +226,15 @@ async function renderDashboard(agency) {
   if (!agency.approved && invCode()) {
     if (await redeemInvitation(invCode()).catch(() => false)) { clearInv(); agency = await getMyAgency(); }
   }
-  const props = await listMyProperties();
+  const [props, requests] = await Promise.all([listMyProperties(), listMyFeatureRequests().catch(() => [])]);
+  const pending = {};
+  requests.filter((r) => r.status === 'pendiente').forEach((r) => { pending[r.property_id] = r; });
+  const featCell = (p) => {
+    if (isFeatured(p)) return `<span class="feat-on">⭐ Destacada${p.featured_until ? `<br><small class="muted">hasta el ${fmtDate(p.featured_until)}</small>` : ''}</span>${p.featured_until && !pending[p.id] ? '<br><button class="btn btn-ghost btn-sm feat" type="button" style="margin-top:4px">Extender</button>' : ''}`;
+    if (pending[p.id]) return `<span class="feat-pend">Pedido pendiente</span><br><small class="muted">${pending[p.id].days} días · $ ${fmtNum(pending[p.id].price)}</small><br><button class="btn btn-ghost btn-sm cancel-feat" type="button" data-r="${pending[p.id].id}" style="margin-top:4px">Cancelar pedido</button>`;
+    if (!['activa', 'reservada'].includes(p.status)) return '<small class="muted">—</small>';
+    return '<button class="btn btn-accent btn-sm feat" type="button">⭐ Destacar</button>';
+  };
   const count = (st) => props.filter((p) => p.status === st).length;
   const views = props.reduce((s, p) => s + (p.views || 0), 0);
 
@@ -243,6 +252,7 @@ async function renderDashboard(agency) {
       </div>
     </div>
     ${agency.approved ? '' : `<div class="notice notice-warn"><b>Tu inmobiliaria está pendiente de aprobación.</b> Ya podés cargar tus propiedades; se van a ver en el portal apenas te aprobemos.${CONFIG.contactWhatsapp ? ` Si querés acelerar, <a href="https://wa.me/${esc(CONFIG.contactWhatsapp)}" target="_blank" rel="noopener">escribinos</a>.` : ''}</div>`}
+    ${props.length ? '<div class="notice" style="background:var(--sky);border:1px solid #ffd3c6">⭐ <b>Destacá tus avisos</b> para que aparezcan en la portada y primero en las búsquedas. Tocá “Destacar” en la propiedad que quieras.</div>' : ''}
     <div class="stats">
       <div class="stat"><b>${count('activa')}</b><span>Activas</span></div>
       <div class="stat"><b>${count('reservada')}</b><span>Reservadas</span></div>
@@ -253,15 +263,16 @@ async function renderDashboard(agency) {
     <div class="field" style="max-width:320px"><input id="flt" type="search" placeholder="Buscar en mis propiedades" aria-label="Buscar en mis propiedades"></div>
     <div class="table-wrap">
       <table>
-        <thead><tr><th></th><th>Propiedad</th><th>Precio</th><th>Estado</th><th>Visitas</th><th></th></tr></thead>
+        <thead><tr><th></th><th>Propiedad</th><th>Precio</th><th>Estado</th><th>Visitas</th><th>Destacado</th><th></th></tr></thead>
         <tbody id="rows">
           ${props.map((p) => `
           <tr data-id="${esc(p.id)}" data-q="${esc((p.title + ' ' + (p.neighborhood || '') + ' ' + p.id).toLowerCase())}">
             <td><img class="thumb" src="${esc(photoOf(p))}" alt=""></td>
-            <td><b>${esc(p.title)}</b><div class="muted" style="font-size:.82rem">${esc(OPERACIONES[p.operation])} · ${esc(TIPOS[p.type])} · Cód. ${esc(p.id)}${p.featured ? ' · ⭐ Destacada' : ''}</div></td>
+            <td><b>${esc(p.title)}</b><div class="muted" style="font-size:.82rem">${esc(OPERACIONES[p.operation])} · ${esc(TIPOS[p.type])} · Cód. ${esc(p.id)}</div></td>
             <td style="white-space:nowrap">${esc(fmtPrice(p))}</td>
             <td><select class="st" aria-label="Estado">${optionList(ESTADOS, p.status)}</select></td>
             <td>${fmtNum(p.views || 0)}</td>
+            <td class="feat-cell">${featCell(p)}</td>
             <td><div class="actions">
               <a class="btn btn-ghost btn-sm" href="${propUrl(p)}" target="_blank">Ver</a>
               <a class="btn btn-ghost btn-sm" href="#editar-${esc(p.id)}">Editar</a>
@@ -287,11 +298,59 @@ async function renderDashboard(agency) {
     const id = Number(sel.closest('tr').dataset.id);
     try { await setPropertyStatus(id, sel.value); toast(`Estado: ${ESTADOS[sel.value]}`); } catch (e) { toast(e.message, 'err'); }
   }));
+  $$('#rows .feat').forEach((b) => b.addEventListener('click', () => {
+    const p = props.find((x) => String(x.id) === b.closest('tr').dataset.id);
+    openFeatureModal(agency, p);
+  }));
+  $$('#rows .cancel-feat').forEach((b) => b.addEventListener('click', async () => {
+    if (!confirm('¿Cancelar el pedido de destacado?')) return;
+    try { await cancelFeatureRequest(Number(b.dataset.r)); toast('Pedido cancelado'); route(); } catch (e) { toast(e.message, 'err'); }
+  }));
   $$('#rows .del').forEach((b) => b.addEventListener('click', async () => {
     const tr = b.closest('tr');
     if (!confirm('¿Borrar esta propiedad? No se puede deshacer. Si se vendió o alquiló, mejor cambiale el estado.')) return;
     try { await deleteProperty(Number(tr.dataset.id)); tr.remove(); toast('Propiedad borrada'); } catch (e) { toast(e.message, 'err'); }
   }));
+}
+
+// ---------------------------------------------------------------------
+// Pedir destacado
+// ---------------------------------------------------------------------
+async function openFeatureModal(agency, p) {
+  const [plans, payInfo] = await Promise.all([listPlans(), getSetting('pago_instrucciones').catch(() => '')]);
+  if (!plans.length) { toast('Por ahora no hay planes de destacado disponibles.', 'err'); return; }
+  const { el, close } = modal(`
+    <h2>Destacar propiedad</h2>
+    <p class="muted" style="margin:0">${esc(p.title)}</p>
+    <p style="margin:12px 0 0;font-size:.93rem">Tu aviso aparece en la portada y primero en las búsquedas, con la etiqueta ⭐ Destacada.</p>
+    <form id="ff">
+      <div class="plans">${plans.map((pl, i) => `
+        <label class="plan"><input type="radio" name="plan" value="${pl.id}" ${i === 0 ? 'checked' : ''}>
+          <span><b>${pl.days} días</b><small>${pl.price > 0 ? `$ ${fmtNum(Math.round(pl.price / pl.days))} por día` : 'Sin cargo'}</small></span>
+          <span class="plan-price">${pl.price > 0 ? `$ ${fmtNum(pl.price)}` : 'Gratis'}</span></label>`).join('')}
+      </div>
+      ${isFeatured(p) && p.featured_until ? `<p class="muted" style="font-size:.88rem">Ya está destacada hasta el ${fmtDate(p.featured_until)}. Los días nuevos se suman a partir de esa fecha.</p>` : ''}
+      ${payInfo ? `<div class="notice notice-warn" style="white-space:pre-line"><b>Cómo se paga</b>\n${esc(payInfo)}</div>` : ''}
+      <button class="btn btn-accent btn-block" type="submit">Pedir destacado</button>
+    </form>`);
+  el.querySelector('#ff').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const planId = Number(el.querySelector('input[name=plan]:checked').value);
+    const plan = plans.find((x) => x.id === planId);
+    const btn = el.querySelector('button[type=submit]');
+    btn.disabled = true; btn.textContent = 'Enviando…';
+    try {
+      await requestFeature(p.id, planId);
+      const msg = `Hola! Soy ${agency.name}. Pedí destacar la propiedad "${p.title}" (código ${p.id}) por ${plan.days} días ($ ${fmtNum(plan.price)}). ¿Cómo hago el pago?`;
+      el.innerHTML = `<h2>¡Pedido enviado!</h2>
+        <p>Cuando se confirme el pago, tu propiedad pasa a estar destacada por ${plan.days} días.</p>
+        ${CONFIG.contactWhatsapp ? `<a class="btn btn-wa btn-block" href="${waLink(CONFIG.contactWhatsapp, msg)}" target="_blank" rel="noopener">${icon('wa')} Avisar por WhatsApp</a>` : ''}
+        <button class="btn btn-ghost btn-block" type="button" id="ok" style="margin-top:8px">Listo</button>`;
+      el.querySelector('#ok').addEventListener('click', () => { close(); route(); });
+    } catch (err) {
+      toast(err.message, 'err'); btn.disabled = false; btn.textContent = 'Pedir destacado';
+    }
+  });
 }
 
 // ---------------------------------------------------------------------

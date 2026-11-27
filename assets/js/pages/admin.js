@@ -5,8 +5,9 @@ import { OPERACIONES, ESTADOS } from '../catalog.js';
 import {
   DEMO, currentUser, isAdmin, adminListAgencies, adminSetApproved, adminListProperties, adminSetFeatured,
   adminListInvitations, adminCreateInvitation, adminDeleteInvitation,
+  adminListFeatureRequests, adminDecideFeature, listPlans, adminSavePlan, adminDeletePlan, getSetting, adminSetSetting, isFeatured,
 } from '../data.js';
-import { $, $$, esc, mountLayout, fmtPrice, fmtNum, toast, setMeta, waLink, propUrl } from '../ui.js';
+import { $, $$, esc, mountLayout, fmtPrice, fmtNum, toast, setMeta, waLink, propUrl, fmtDate } from '../ui.js';
 
 mountLayout();
 setMeta('Administración');
@@ -24,18 +25,20 @@ if (!user || !(await isAdmin().catch(() => false))) {
     <div class="dash-head"><h1 style="margin:0">Administración del portal</h1></div>
     ${DEMO ? '<div class="notice notice-warn">Modo demostración: los cambios quedan solo en este navegador.</div>' : ''}
     <div class="tabs" role="tablist">
-      <button role="tab" data-t="inv" aria-selected="true">Invitaciones</button>
+      <button role="tab" data-t="dest" aria-selected="true">Destacados <span class="tab-count" id="pend-count" hidden></span></button>
+      <button role="tab" data-t="inv" aria-selected="false">Invitaciones</button>
       <button role="tab" data-t="ags" aria-selected="false">Inmobiliarias</button>
       <button role="tab" data-t="props" aria-selected="false">Propiedades</button>
+      <button role="tab" data-t="precios" aria-selected="false">Precios y pago</button>
     </div>
     <div id="tab"></div>
   </div>`;
-  const tabs = { inv: renderInvites, ags: renderAgencies, props: renderProps };
+  const tabs = { dest: renderFeatured, inv: renderInvites, ags: renderAgencies, props: renderProps, precios: renderPrices };
   $$('[role=tab]').forEach((t) => t.addEventListener('click', () => {
     $$('[role=tab]').forEach((x) => x.setAttribute('aria-selected', String(x === t)));
     tabs[t.dataset.t]();
   }));
-  renderInvites();
+  renderFeatured();
 }
 
 const panelUrl = () => new URL('panel.html', location.href).href;
@@ -120,7 +123,7 @@ async function renderProps() {
   $('#tab').innerHTML = '<div class="spinner"></div>';
   const props = await adminListProperties();
   $('#tab').innerHTML = `
-    <p class="muted">Las propiedades las carga cada inmobiliaria. Desde acá solo podés destacarlas (aparecen primero y en la portada).</p>
+    <p class="muted">Las propiedades las carga cada inmobiliaria. Desde acá podés destacarlas sin cargo y sin vencimiento (por ejemplo, para regalarle un destacado a una inmobiliaria nueva). Los destacados pagos se manejan en la pestaña Destacados.</p>
     <div class="field" style="max-width:320px"><input id="pq" type="search" placeholder="Buscar por título, barrio o inmobiliaria"></div>
     <div class="table-wrap"><table>
       <thead><tr><th>Propiedad</th><th>Inmobiliaria</th><th>Precio</th><th>Estado</th><th>Visitas</th><th>Destacada</th></tr></thead>
@@ -131,11 +134,131 @@ async function renderProps() {
           <td style="white-space:nowrap">${esc(fmtPrice(p))}</td>
           <td>${esc(ESTADOS[p.status])}</td>
           <td>${fmtNum(p.views || 0)}</td>
-          <td><input type="checkbox" class="feat" ${p.featured ? 'checked' : ''} aria-label="Destacada" style="width:20px;height:20px;min-height:0"></td>
+          <td style="white-space:nowrap"><input type="checkbox" class="feat" ${isFeatured(p) ? 'checked' : ''} aria-label="Destacada" style="width:20px;height:20px;min-height:0;vertical-align:middle">${isFeatured(p) && p.featured_until ? ` <small class="muted">hasta ${fmtDate(p.featured_until)}</small>` : ''}</td>
         </tr>`).join('') || '<tr><td colspan="6" class="muted">Todavía no hay propiedades.</td></tr>'}</tbody>
     </table></div>`;
   $('#pq').addEventListener('input', (e) => { const q = e.target.value.toLowerCase(); $$('#prows tr').forEach((tr) => { tr.hidden = q && !tr.dataset.q?.includes(q); }); });
   $$('#prows .feat').forEach((c) => c.addEventListener('change', async () => {
     try { await adminSetFeatured(Number(c.closest('tr').dataset.id), c.checked); toast(c.checked ? 'Destacada' : 'Ya no está destacada'); } catch (e) { toast(e.message, 'err'); c.checked = !c.checked; }
   }));
+}
+
+// ---------------------------------------------------------------------
+// Destacados: pedidos para cobrar y aprobar
+// ---------------------------------------------------------------------
+const ST = { pendiente: 'st-reservada', aprobado: 'st-activa', rechazado: 'st-pausada', cancelado: 'st-vendida' };
+
+async function renderFeatured() {
+  $('#tab').innerHTML = '<div class="spinner"></div>';
+  const reqs = await adminListFeatureRequests();
+  const pend = reqs.filter((r) => r.status === 'pendiente');
+  const pc = $('#pend-count');
+  if (pc) { pc.hidden = !pend.length; pc.textContent = pend.length; }
+  const now = new Date();
+  const active = reqs.filter((r) => r.status === 'aprobado' && r.ends_at && new Date(r.ends_at) > now);
+  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  const cobradoMes = reqs.filter((r) => r.status === 'aprobado' && r.decided_at && new Date(r.decided_at) >= monthStart).reduce((a, r) => a + Number(r.price), 0);
+  const payMsg = (r) => `Hola ${r.agency?.name || ''}! Recibimos tu pedido para destacar "${r.property?.title || ''}" por ${r.days} días. El valor es $ ${fmtNum(r.price)}. Te paso los datos para el pago:`;
+
+  $('#tab').innerHTML = `
+    <div class="stats">
+      <div class="stat"><b>${pend.length}</b><span>Pedidos por cobrar</span></div>
+      <div class="stat"><b>${active.length}</b><span>Destacados activos</span></div>
+      <div class="stat"><b>$ ${fmtNum(cobradoMes)}</b><span>Aprobado este mes</span></div>
+    </div>
+    <h2 style="font-size:1.1rem">Pedidos pendientes</h2>
+    <p class="muted" style="margin-top:-6px">Escribile a la inmobiliaria para cobrar. Cuando te pague, tocá <b>Aprobar</b> y el destacado arranca en ese momento.</p>
+    <div class="table-wrap" style="margin-bottom:24px"><table>
+      <thead><tr><th>Fecha</th><th>Propiedad</th><th>Inmobiliaria</th><th>Plan</th><th></th></tr></thead>
+      <tbody>${pend.map((r) => `
+        <tr data-id="${r.id}">
+          <td>${fmtDate(r.created_at)}</td>
+          <td>${r.property ? `<a href="${propUrl(r.property)}" target="_blank">${esc(r.property.title)}</a>` : '—'}</td>
+          <td>${esc(r.agency?.name || '')}</td>
+          <td style="white-space:nowrap"><b>${r.days} días</b><br>$ ${fmtNum(r.price)}</td>
+          <td><div class="actions">
+            ${r.agency?.whatsapp ? `<a class="btn btn-wa btn-sm" target="_blank" rel="noopener" href="${waLink(r.agency.whatsapp, payMsg(r))}">Cobrar por WhatsApp</a>` : ''}
+            <button class="btn btn-sm ok" type="button">Aprobar (ya pagó)</button>
+            <button class="btn btn-danger btn-sm no" type="button">Rechazar</button>
+          </div></td>
+        </tr>`).join('') || '<tr><td colspan="5" class="muted">No hay pedidos pendientes.</td></tr>'}</tbody>
+    </table></div>
+
+    <h2 style="font-size:1.1rem">Historial</h2>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Pedido</th><th>Propiedad</th><th>Inmobiliaria</th><th>Plan</th><th>Estado</th><th>Vence</th></tr></thead>
+      <tbody>${reqs.filter((r) => r.status !== 'pendiente').slice(0, 100).map((r) => `
+        <tr>
+          <td>${fmtDate(r.created_at)}</td>
+          <td>${esc(r.property?.title || '—')}</td>
+          <td>${esc(r.agency?.name || '')}</td>
+          <td style="white-space:nowrap">${r.days} días · $ ${fmtNum(r.price)}</td>
+          <td><span class="status-pill ${ST[r.status]}">${esc(r.status)}</span></td>
+          <td>${r.ends_at ? fmtDate(r.ends_at) : '—'}</td>
+        </tr>`).join('') || '<tr><td colspan="6" class="muted">Todavía no hay movimientos.</td></tr>'}</tbody>
+    </table></div>`;
+
+  $$('#tab .ok').forEach((b) => b.addEventListener('click', async () => {
+    if (!confirm('¿Confirmás que la inmobiliaria pagó? El destacado empieza ahora.')) return;
+    try { await adminDecideFeature(Number(b.closest('tr').dataset.id), true); toast('Destacado activado'); renderFeatured(); } catch (e) { toast(e.message, 'err'); }
+  }));
+  $$('#tab .no').forEach((b) => b.addEventListener('click', async () => {
+    if (!confirm('¿Rechazar este pedido?')) return;
+    try { await adminDecideFeature(Number(b.closest('tr').dataset.id), false); toast('Pedido rechazado'); renderFeatured(); } catch (e) { toast(e.message, 'err'); }
+  }));
+}
+
+// ---------------------------------------------------------------------
+// Precios de los destacados e instrucciones de pago (editables)
+// ---------------------------------------------------------------------
+async function renderPrices() {
+  $('#tab').innerHTML = '<div class="spinner"></div>';
+  const [plans, pay] = await Promise.all([listPlans(true), getSetting('pago_instrucciones')]);
+  $('#tab').innerHTML = `
+    <div class="panel">
+      <h2>Precios de los destacados</h2>
+      <p class="muted">Las inmobiliarias ven solo los planes activos. Si cambiás un precio, los pedidos que ya estaban hechos mantienen el precio de ese momento. Si ponés precio 0, el destacado es gratis.</p>
+      <div id="plans">${plans.map((pl) => `
+        <div class="plan-row" data-id="${pl.id}">
+          <div><label>Días</label><input type="number" min="1" max="365" class="pd" value="${pl.days}"></div>
+          <div><label>Precio ($)</label><input type="number" min="0" step="500" class="pp" value="${Number(pl.price)}"></div>
+          <label class="check" style="margin-top:22px"><input type="checkbox" class="pa" ${pl.active ? 'checked' : ''}> Activo</label>
+          <button class="btn btn-danger btn-sm pdel" type="button" style="margin-top:22px">Borrar</button>
+        </div>`).join('')}</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+        <button class="btn" id="save-plans" type="button">Guardar precios</button>
+        <button class="btn btn-ghost" id="add-plan" type="button">+ Agregar plan</button>
+      </div>
+    </div>
+    <div class="panel">
+      <h2>Cómo se paga</h2>
+      <p class="muted">Este texto lo ve la inmobiliaria cuando pide un destacado. Poné tu alias o CBU, link de Mercado Pago o lo que prefieras.</p>
+      <textarea id="pay" maxlength="1000">${esc(pay || '')}</textarea>
+      <button class="btn" id="save-pay" type="button" style="margin-top:10px">Guardar</button>
+    </div>`;
+
+  $('#add-plan').addEventListener('click', async () => {
+    const days = Number(prompt('¿Cuántos días dura el nuevo plan?', '60'));
+    if (!days || days < 1) return;
+    const price = Number(prompt('¿Precio en pesos?', '40000'));
+    if (Number.isNaN(price) || price < 0) return;
+    try { await adminSavePlan({ days, price }); toast('Plan agregado'); renderPrices(); } catch (e) { toast(e.message, 'err'); }
+  });
+  $('#save-plans').addEventListener('click', async () => {
+    try {
+      for (const row of $$('#plans .plan-row')) {
+        const days = Number($('.pd', row).value); const price = Number($('.pp', row).value);
+        if (!days || days < 1 || Number.isNaN(price) || price < 0) throw new Error('Revisá los días y precios.');
+        await adminSavePlan({ id: Number(row.dataset.id), days, price, active: $('.pa', row).checked });
+      }
+      toast('Precios guardados');
+    } catch (e) { toast(e.message, 'err'); }
+  });
+  $$('#plans .pdel').forEach((b) => b.addEventListener('click', async () => {
+    if (!confirm('¿Borrar este plan?')) return;
+    try { await adminDeletePlan(Number(b.closest('.plan-row').dataset.id)); renderPrices(); } catch (e) { toast(e.message, 'err'); }
+  }));
+  $('#save-pay').addEventListener('click', async () => {
+    try { await adminSetSetting('pago_instrucciones', $('#pay').value.trim()); toast('Guardado'); } catch (e) { toast(e.message, 'err'); }
+  });
 }

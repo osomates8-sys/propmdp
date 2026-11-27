@@ -1,6 +1,6 @@
 // Piezas de interfaz compartidas: encabezado, pie, tarjetas, formato.
 import { CONFIG } from './config.js';
-import { DEMO } from './data.js';
+import { DEMO, isFeatured } from './data.js';
 import { OPERACIONES, TIPOS, PERIODOS } from './catalog.js';
 
 export const $ = (sel, root = document) => root.querySelector(sel);
@@ -76,7 +76,7 @@ export function specs(p, max = 4) {
 
 export function card(p) {
   const badges = [`<span class="badge badge-${esc(p.operation)}">${esc(OPERACIONES[p.operation] || '')}</span>`];
-  if (p.featured) badges.push(`<span class="badge badge-featured">${icon('star')}Destacada</span>`);
+  if (isFeatured(p)) badges.push(`<span class="badge badge-featured">${icon('star')}Destacada</span>`);
   if (p.status === 'reservada') badges.push('<span class="badge badge-reserved">Reservada</span>');
   const period = fmtPeriod(p);
   return `
@@ -184,6 +184,22 @@ export function mountLayout(active = '') {
     </div>
     <div class="container footer-bottom">© ${new Date().getFullYear()} ${esc(CONFIG.siteName)} · Las publicaciones son responsabilidad de cada inmobiliaria.</div>`;
   document.body.append(footer);
+}
+
+export const fmtDate = (iso) => new Date(iso).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' });
+
+/** Ventana emergente simple. Devuelve { el, close }. */
+export function modal(html) {
+  const wrap = document.createElement('div');
+  wrap.className = 'modal-bg';
+  wrap.innerHTML = `<div class="modal" role="dialog" aria-modal="true"><button class="modal-x" type="button" aria-label="Cerrar">×</button>${html}</div>`;
+  const close = () => { wrap.remove(); document.removeEventListener('keydown', onKey); };
+  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  wrap.addEventListener('click', (e) => { if (e.target === wrap) close(); });
+  wrap.querySelector('.modal-x').addEventListener('click', close);
+  document.addEventListener('keydown', onKey);
+  document.body.append(wrap);
+  return { el: wrap.querySelector('.modal'), close };
 }
 
 export function toast(msg, type = 'ok') {
