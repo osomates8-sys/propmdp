@@ -15,9 +15,10 @@ async function sb() {
   }
   return _sb;
 }
-function check({ data, error, count }) {
+// Devuelve los datos o lanza el error. Con withCount devuelve { data, count }.
+function check({ data, error, count }, withCount = false) {
   if (error) throw new Error(error.message);
-  return count === undefined ? data : { data, count };
+  return withCount ? { data, count } : data;
 }
 
 // ---------------------------------------------------------------------
@@ -118,7 +119,7 @@ export async function searchProperties(f = {}) {
   else if (f.orden === 'recientes') q = q.order('created_at', { ascending: false });
   else q = q.order('featured', { ascending: false }).order('created_at', { ascending: false });
   q = q.range((page - 1) * size, page * size - 1);
-  const { data, count } = check(await q);
+  const { data, count } = check(await q, true);
   return { items: data, total: count ?? data.length };
 }
 

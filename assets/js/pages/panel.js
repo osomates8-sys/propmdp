@@ -5,7 +5,7 @@ import { OPERACIONES, TIPOS, BARRIOS, ESTADOS, AMENITIES, PERIODOS, MDP_CENTER }
 import {
   DEMO, currentUser, signIn, signUp, signOut, resetPassword, getMyAgency, saveMyAgency,
   listMyProperties, getMyProperty, saveProperty, setPropertyStatus, deleteProperty, uploadPhoto,
-  checkInvitation, redeemInvitation,
+  checkInvitation, redeemInvitation, isAdmin,
 } from '../data.js';
 import {
   $, $$, esc, mountLayout, optionList, icon, fmtNum, fmtPrice, photoOf, toast, setMeta,
@@ -31,6 +31,13 @@ route();
 window.addEventListener('hashchange', route);
 
 async function route() {
+  try { await routeInner(); } catch (err) {
+    console.error(err);
+    app.innerHTML = `<div class="container section"><div class="empty"><h2>Algo salió mal</h2><p class="muted">${esc(err.message || 'Error inesperado')}</p><button class="btn" onclick="location.reload()">Reintentar</button></div></div>`;
+  }
+}
+
+async function routeInner() {
   const user = await currentUser().catch(() => null);
   if (!user) return renderAuth();
   const agency = await getMyAgency().catch(() => null);
@@ -123,6 +130,7 @@ async function renderAuth() {
 // ---------------------------------------------------------------------
 async function renderAgencyForm(agency, isNew) {
   const inv = isNew ? await checkInvitation(invCode()) : null;
+  const admin = isNew && !inv?.valid && await isAdmin().catch(() => false);
   const a = agency || { name: inv?.agency_name || '' };
   app.innerHTML = `
   <div class="container" style="max-width:760px">
@@ -130,6 +138,7 @@ async function renderAgencyForm(agency, isNew) {
       <h1 style="margin:0">${isNew ? 'Datos de tu inmobiliaria' : 'Editar datos de la inmobiliaria'}</h1>
       ${isNew ? `<button class="btn btn-ghost btn-sm" id="logout">Salir</button>` : `<a class="btn btn-ghost btn-sm" href="#">← Volver</a>`}
     </div>
+    ${admin ? '<div class="notice notice-ok"><b>Sos administrador del portal.</b> No hace falta que cargues una inmobiliaria: <a href="admin.html">ir a Administración →</a></div>' : ''}
     ${isNew ? '<p class="muted">Estos datos se muestran en cada propiedad que publiques. El WhatsApp es donde te van a llegar las consultas.</p>' : ''}
     <form class="panel" id="ag-form" novalidate>
       <div class="field"><label for="ag-name">Nombre de la inmobiliaria *</label><input id="ag-name" required maxlength="120" value="${esc(a.name)}"></div>
