@@ -1,5 +1,5 @@
 -- =====================================================================
---  La Feliz Propiedades · esquema de base de datos (Supabase / Postgres)
+--  Portal inmobiliario · esquema de base de datos (Supabase / Postgres)
 --  Pegar completo en Supabase → SQL Editor → Run. Se puede correr de nuevo.
 -- =====================================================================
 
@@ -70,18 +70,22 @@ create index if not exists properties_agency_idx on public.properties (agency_id
 create index if not exists properties_created_idx on public.properties (created_at desc);
 
 -- ---------- Funciones auxiliares -------------------------------------
+-- Van en un esquema "private" que la API pública no expone.
 
-create or replace function public.is_admin() returns boolean
+create schema if not exists private;
+grant usage on schema private to anon, authenticated;
+
+create or replace function private.is_admin() returns boolean
 language sql stable security definer set search_path = public as $$
   select exists (select 1 from public.admins where user_id = auth.uid());
 $$;
 
-create or replace function public.owns_agency(aid uuid) returns boolean
+create or replace function private.owns_agency(aid uuid) returns boolean
 language sql stable security definer set search_path = public as $$
   select exists (select 1 from public.agencies where id = aid and owner = auth.uid());
 $$;
 
-create or replace function public.agency_is_approved(aid uuid) returns boolean
+create or replace function private.agency_is_approved(aid uuid) returns boolean
 language sql stable security definer set search_path = public as $$
   select exists (select 1 from public.agencies where id = aid and approved);
 $$;
@@ -94,10 +98,11 @@ $$;
 grant execute on function public.increment_views(bigint) to anon, authenticated;
 
 -- Las inmobiliarias no pueden auto-aprobarse, destacarse ni tocar visitas
-create or replace function public.protect_agency() returns trigger
-language plpgsql security definer set search_path = public as $$
+-- (security invoker: así current_user es quien hace el cambio)
+create or replace function private.protect_agency() returns trigger
+language plpgsql security invoker set search_path = public as $$
 begin
-  if current_user in ('anon','authenticated') and not public.is_admin() then
+  if current_user in ('anon','authenticated') and not private.is_admin() then
     if tg_op = 'INSERT' then
       new.approved := false;
     else
@@ -110,13 +115,13 @@ end $$;
 
 drop trigger if exists agencies_protect on public.agencies;
 create trigger agencies_protect before insert or update on public.agencies
-  for each row execute function public.protect_agency();
+  for each row execute function private.protect_agency();
 
-create or replace function public.protect_property() returns trigger
-language plpgsql security definer set search_path = public as $$
+create or replace function private.protect_property() returns trigger
+language plpgsql security invoker set search_path = public as $$
 begin
   new.updated_at := now();
-  if current_user in ('anon','authenticated') and not public.is_admin() then
+  if current_user in ('anon','authenticated') and not private.is_admin() then
     if tg_op = 'INSERT' then
       new.featured := false;
       new.views    := 0;
@@ -131,7 +136,7 @@ end $$;
 
 drop trigger if exists properties_protect on public.properties;
 create trigger properties_protect before insert or update on public.properties
-  for each row execute function public.protect_property();
+  for each row execute function private.protect_property();
 
 -- ---------- Seguridad por filas (RLS) --------------------------------
 
@@ -145,14 +150,14 @@ drop policy if exists agencies_update on public.agencies;
 drop policy if exists agencies_delete on public.agencies;
 
 create policy agencies_read on public.agencies for select
-  using (approved or owner = auth.uid() or public.is_admin());
+  using (approved or owner = auth.uid() or private.is_admin());
 create policy agencies_insert on public.agencies for insert to authenticated
   with check (owner = auth.uid());
 create policy agencies_update on public.agencies for update to authenticated
-  using (owner = auth.uid() or public.is_admin())
-  with check (owner = auth.uid() or public.is_admin());
+  using (owner = auth.uid() or private.is_admin())
+  with check (owner = auth.uid() or private.is_admin());
 create policy agencies_delete on public.agencies for delete to authenticated
-  using (public.is_admin());
+  using (private.is_admin());
 
 drop policy if exists properties_read   on public.properties;
 drop policy if exists properties_insert on public.properties;
@@ -161,17 +166,17 @@ drop policy if exists properties_delete on public.properties;
 
 create policy properties_read on public.properties for select
   using (
-    (status in ('activa','reservada') and public.agency_is_approved(agency_id))
-    or public.owns_agency(agency_id)
-    or public.is_admin()
+    (status in ('activa','reservada') and private.agency_is_approved(agency_id))
+    or private.owns_agency(agency_id)
+    or private.is_admin()
   );
 create policy properties_insert on public.properties for insert to authenticated
-  with check (public.owns_agency(agency_id));
+  with check (private.owns_agency(agency_id));
 create policy properties_update on public.properties for update to authenticated
-  using (public.owns_agency(agency_id) or public.is_admin())
-  with check (public.owns_agency(agency_id) or public.is_admin());
+  using (private.owns_agency(agency_id) or private.is_admin())
+  with check (private.owns_agency(agency_id) or private.is_admin());
 create policy properties_delete on public.properties for delete to authenticated
-  using (public.owns_agency(agency_id) or public.is_admin());
+  using (private.owns_agency(agency_id) or private.is_admin());
 
 drop policy if exists admins_read on public.admins;
 create policy admins_read on public.admins for select to authenticated
@@ -193,7 +198,7 @@ alter table public.invitations enable row level security;
 
 drop policy if exists invitations_admin on public.invitations;
 create policy invitations_admin on public.invitations for all to authenticated
-  using (public.is_admin()) with check (public.is_admin());
+  using (private.is_admin()) with check (private.is_admin());
 
 -- Ver si un código es válido (sin exponer la tabla)
 create or replace function public.check_invitation(p_code text)
@@ -217,7 +222,9 @@ begin
   update public.agencies set approved = true where id = v_agency;
   return true;
 end $$;
+revoke execute on function public.redeem_invitation(text) from public, anon;
 grant execute on function public.redeem_invitation(text) to authenticated;
+revoke execute on function private.protect_agency(), private.protect_property() from public, anon, authenticated;
 
 -- ---------- Fotos (Storage) ------------------------------------------
 -- Cada inmobiliaria sube a la carpeta  fotos/<id de su inmobiliaria>/...
@@ -230,12 +237,12 @@ drop policy if exists fotos_read   on storage.objects;
 drop policy if exists fotos_insert on storage.objects;
 drop policy if exists fotos_delete on storage.objects;
 
-create policy fotos_read on storage.objects for select
-  using (bucket_id = 'fotos');
+-- El bucket es público: las fotos se ven por URL sin necesidad de una
+-- política de lectura (así nadie puede listar todos los archivos).
 create policy fotos_insert on storage.objects for insert to authenticated
-  with check (bucket_id = 'fotos' and public.owns_agency(((storage.foldername(name))[1])::uuid));
+  with check (bucket_id = 'fotos' and private.owns_agency(((storage.foldername(name))[1])::uuid));
 create policy fotos_delete on storage.objects for delete to authenticated
-  using (bucket_id = 'fotos' and (public.owns_agency(((storage.foldername(name))[1])::uuid) or public.is_admin()));
+  using (bucket_id = 'fotos' and (private.owns_agency(((storage.foldername(name))[1])::uuid) or private.is_admin()));
 
 -- ---------- Hacerte administrador ------------------------------------
 -- 1) Registrate en /panel.html con tu mail.
