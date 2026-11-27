@@ -1,0 +1,63 @@
+# La Feliz Propiedades
+
+Portal inmobiliario de Mar del Plata donde **cada inmobiliaria publica y administra sus propias propiedades**, y la gente busca casas, departamentos, PH, locales y terrenos en venta, alquiler y alquiler temporario.
+
+Es un sitio estático (HTML + JavaScript, sin compilar) que usa **Supabase** como base de datos, para los usuarios y para las fotos. Se puede publicar gratis en **GitHub Pages** o **Vercel**.
+
+## Cómo funciona
+
+| Quién | Qué hace | Página |
+|---|---|---|
+| La gente que busca | Filtra por operación, tipo, barrio, precio (US$ o $), ambientes, dormitorios, baños, cochera, apto crédito, mascotas y vista al mar. Ve los resultados en lista o en mapa, abre la ficha con fotos y le escribe por WhatsApp a la inmobiliaria. | `index.html`, `buscar.html`, `propiedad.html` |
+| Cada inmobiliaria | Crea su cuenta, carga sus datos (WhatsApp, matrícula, logo) y publica, edita, marca como reservada/vendida/alquilada o borra **sus** propiedades. Ve las visitas de cada aviso. | `panel.html` |
+| Vos (administrador) | Generás **invitaciones** para las inmobiliarias y se las mandás por WhatsApp, aprobás a las que se registran solas, suspendés y destacás propiedades. **No cargás propiedades de nadie.** | `admin.html` |
+
+### Invitaciones
+1. En `admin.html` → *Invitaciones* ponés el nombre de la inmobiliaria y tocás **Generar invitación**.
+2. Le mandás el link (`panel.html?invitacion=…`) con el botón de WhatsApp.
+3. La inmobiliaria crea su cuenta desde ese link y **queda aprobada al instante**, lista para publicar.
+
+Si una inmobiliaria se registra sin invitación, puede cargar sus propiedades, pero no se ven en el portal hasta que la apruebes.
+
+### Seguridad
+La base de datos tiene reglas por fila (RLS): cada inmobiliaria solo puede tocar sus propias propiedades y fotos, no puede aprobarse ni destacarse sola, y el público solo ve avisos activos o reservados de inmobiliarias aprobadas.
+
+## Modo demostración
+Mientras `assets/js/config.js` no tenga los datos de Supabase, el sitio funciona con **inmobiliarias y propiedades inventadas** para que puedas probarlo. En el panel podés entrar con cualquier mail, y lo que cargues queda guardado solo en tu navegador. Al conectar Supabase el portal arranca vacío y se llena con lo que publiquen las inmobiliarias.
+
+## Puesta en marcha
+
+1. **Crear el proyecto en Supabase** (plan gratis) en https://supabase.com.
+2. **Crear las tablas:** en *SQL Editor* pegá todo `supabase/schema.sql` y tocá *Run*.
+3. **Conectar el sitio:** en *Project Settings → API* copiá la *Project URL* y la *anon public key* en `assets/js/config.js` (`supabaseUrl` y `supabaseAnonKey`). Completá también `contactWhatsapp` y `contactEmail`.
+4. **Configurar el mail de registro:** en *Authentication → URL Configuration* poné la dirección del sitio publicado como *Site URL*.
+5. **Hacerte administrador:** registrate en `panel.html` y después corré en el SQL Editor:
+   ```sql
+   insert into public.admins (user_id)
+   select id from auth.users where email = 'TU-MAIL@ejemplo.com';
+   ```
+6. **Publicar:** en GitHub → *Settings → Pages* elegí la rama `main` y la carpeta raíz. Si tenés dominio propio, agregalo ahí.
+
+## Archivos
+
+```
+index.html            Portada con buscador, destacadas y últimos ingresos
+buscar.html           Resultados con filtros, orden, paginado y vista de mapa
+propiedad.html        Ficha: galería, características, mapa, WhatsApp, similares
+inmobiliarias.html    Listado de inmobiliarias
+inmobiliaria.html     Página pública de cada inmobiliaria con sus propiedades
+panel.html            Panel de cada inmobiliaria
+admin.html            Administración del portal
+assets/js/config.js   Configuración (nombre, Supabase, contacto)
+assets/js/catalog.js  Tipos, operaciones, barrios y comodidades
+assets/js/data.js     Acceso a datos (Supabase o demo)
+assets/js/ui.js       Encabezado, pie, tarjetas y utilidades
+supabase/schema.sql   Tablas, seguridad, fotos e invitaciones
+```
+
+## Próximas ideas
+- Formulario de consulta que quede guardado (además de WhatsApp) y aviso por mail a la inmobiliaria.
+- Favoritos y alertas de búsqueda para la gente que busca.
+- Planes pagos para inmobiliarias (más destacados, estadísticas).
+- Generador de flyers para redes con QR a la ficha.
+- Importar propiedades desde Tokko Broker u otros CRMs.
