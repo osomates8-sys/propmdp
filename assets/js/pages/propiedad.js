@@ -2,7 +2,7 @@ import { OPERACIONES, TIPOS } from '../catalog.js';
 import { getProperty, getSimilar, addView } from '../data.js';
 import {
   $, $$, esc, card, mountLayout, icon, fmtNum, fmtPrice, fmtPeriod, photoOf, waLink, timeAgo,
-  setMeta, loadLeaflet, baseMap, toast,
+  setMeta, loadLeaflet, baseMap, toast, lightbox,
 } from '../ui.js';
 
 const id = new URLSearchParams(location.search).get('id');
@@ -146,31 +146,4 @@ function render(p) {
     address: { '@type': 'PostalAddress', addressLocality: 'Mar del Plata', addressRegion: 'Buenos Aires', addressCountry: 'AR' },
   });
   document.head.append(ld);
-}
-
-function lightbox(photos, start) {
-  let i = start;
-  const el = document.createElement('div');
-  el.className = 'lightbox';
-  el.setAttribute('role', 'dialog');
-  el.setAttribute('aria-modal', 'true');
-  el.innerHTML = `<img alt=""><button class="lb-close" aria-label="Cerrar">×</button>
-    ${photos.length > 1 ? '<button class="lb-prev" aria-label="Anterior">‹</button><button class="lb-next" aria-label="Siguiente">›</button>' : ''}
-    <div class="lb-count"></div>`;
-  const show = () => { $('img', el).src = photos[i]; $('.lb-count', el).textContent = `${i + 1} / ${photos.length}`; };
-  const go = (d) => { i = (i + d + photos.length) % photos.length; show(); };
-  const close = () => { el.remove(); document.removeEventListener('keydown', onKey); document.body.style.overflow = ''; };
-  const onKey = (e) => { if (e.key === 'Escape') close(); if (e.key === 'ArrowLeft') go(-1); if (e.key === 'ArrowRight') go(1); };
-  el.addEventListener('click', (e) => { if (e.target === el) close(); });
-  $('.lb-close', el).addEventListener('click', close);
-  $('.lb-prev', el)?.addEventListener('click', () => go(-1));
-  $('.lb-next', el)?.addEventListener('click', () => go(1));
-  let x0 = null;
-  el.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; }, { passive: true });
-  el.addEventListener('touchend', (e) => { if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0; if (Math.abs(dx) > 40) go(dx < 0 ? 1 : -1); x0 = null; });
-  document.addEventListener('keydown', onKey);
-  document.body.style.overflow = 'hidden';
-  document.body.append(el);
-  show();
-  $('.lb-close', el).focus();
 }

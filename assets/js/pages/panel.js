@@ -1,12 +1,13 @@
 // Panel de cada inmobiliaria: registrarse, completar sus datos y
 // publicar / editar / dar de baja SUS propias propiedades.
 import { CONFIG } from '../config.js';
-import { OPERACIONES, TIPOS, BARRIOS, ESTADOS, AMENITIES, PERIODOS, MDP_CENTER } from '../catalog.js';
+import { OPERACIONES, TIPOS, BARRIOS, ESTADOS, AMENITIES, PERIODOS, MDP_CENTER, ETAPAS } from '../catalog.js';
 import {
   DEMO, currentUser, signIn, signUp, signOut, resetPassword, getMyAgency, saveMyAgency,
   listMyProperties, getMyProperty, saveProperty, setPropertyStatus, deleteProperty, uploadPhoto,
   checkInvitation, redeemInvitation, isAdmin,
   isFeatured, listPlans, getSetting, requestFeature, cancelFeatureRequest, listMyFeatureRequests,
+  listMyDevelopments, saveDevelopment, deleteDevelopment, listSearchRequests, listGatedCommunities,
 } from '../data.js';
 import {
   $, $$, esc, mountLayout, optionList, icon, fmtNum, fmtPrice, photoOf, toast, setMeta,
@@ -50,7 +51,15 @@ async function routeInner() {
   if (!agency) return renderAgencyForm(null, true);
   const h = location.hash;
   if (h === '#nueva') return renderPropertyForm(agency, null);
+  if (h.startsWith('#duplicar-')) return renderPropertyForm(agency, null, await getMyProperty(h.slice(10)));
+  if (h === '#emprendimientos') return renderDevelopments(agency);
+  if (h === '#emprendimiento-nuevo') return renderDevelopmentForm(agency, null);
+  if (h.startsWith('#editar-emp-')) {
+    const id = h.slice(12);
+    return renderDevelopmentForm(agency, (await listMyDevelopments()).find((d) => String(d.id) === id) || null);
+  }
   if (h.startsWith('#editar-')) return renderPropertyForm(agency, await getMyProperty(h.slice(8)));
+  if (h === '#busquedas') return renderSearches(agency);
   if (h === '#datos') return renderAgencyForm(agency, false);
   return renderDashboard(agency);
 }
@@ -142,8 +151,9 @@ async function renderAgencyForm(agency, isNew) {
   <div class="container" style="max-width:760px">
     <div class="dash-head">
       <h1 style="margin:0">${isNew ? 'Datos de tu inmobiliaria' : 'Editar datos de la inmobiliaria'}</h1>
-      ${isNew ? `<button class="btn btn-ghost btn-sm" id="logout">Salir</button>` : `<a class="btn btn-ghost btn-sm" href="#">← Volver</a>`}
+      ${isNew ? `<button class="btn btn-ghost btn-sm" id="logout">Salir</button>` : ''}
     </div>
+    ${isNew ? '' : panelTabs('datos')}
     ${admin ? '<div class="notice notice-ok"><b>Sos administrador del portal.</b> No hace falta que cargues una inmobiliaria: <a href="admin.html">ir a Administración →</a></div>' : ''}
     ${isNew ? '<p class="muted">Estos datos se muestran en cada propiedad que publiques. El WhatsApp es donde te van a llegar las consultas.</p>' : ''}
     <form class="panel" id="ag-form" novalidate>
@@ -226,9 +236,12 @@ async function renderDashboard(agency) {
   if (!agency.approved && invCode()) {
     if (await redeemInvitation(invCode()).catch(() => false)) { clearInv(); agency = await getMyAgency(); }
   }
-  const [props, requests, adminWa] = await Promise.all([
+  const [props, requests, adminWa, searches] = await Promise.all([
     listMyProperties(), listMyFeatureRequests().catch(() => []), getSetting('contacto_whatsapp').catch(() => ''),
+    agency.approved ? listSearchRequests().catch(() => []) : [],
   ]);
+  const weekAgo = Date.now() - 7 * 86400000;
+  const newSearches = searches.filter((r) => r.status === 'abierta' && new Date(r.created_at) > weekAgo).length;
   const pending = {};
   requests.filter((r) => r.status === 'pendiente').forEach((r) => { pending[r.property_id] = r; });
   const featCell = (p) => {
@@ -248,11 +261,11 @@ async function renderDashboard(agency) {
         <a href="inmobiliaria.html?slug=${encodeURIComponent(agency.slug)}" target="_blank">Ver mi página pública →</a>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <a class="btn btn-ghost btn-sm" href="#datos">Datos de la inmobiliaria</a>
         <button class="btn btn-ghost btn-sm" id="logout">Salir</button>
         <a class="btn btn-accent" href="#nueva">+ Publicar propiedad</a>
       </div>
     </div>
+    ${panelTabs('props', { busq: newSearches })}
     ${agency.approved ? '' : `<div class="notice notice-warn"><b>Tu inmobiliaria está pendiente de aprobación.</b> Ya podés cargar tus propiedades; se van a ver en el portal apenas te aprobemos.${adminWa ? ` Si querés acelerar, <a href="${waLink(adminWa, `Hola! Soy ${agency.name} y me registré en el portal.`)}" target="_blank" rel="noopener">escribinos por WhatsApp</a>.` : ''}</div>`}
     ${props.length ? '<div class="notice" style="background:var(--sky);border:1px solid #ffd3c6">⭐ <b>Destacá tus avisos</b> para que aparezcan en la portada y primero en las búsquedas. Tocá “Destacar” en la propiedad que quieras.</div>' : ''}
     <div class="stats">
@@ -278,6 +291,7 @@ async function renderDashboard(agency) {
             <td><div class="actions">
               <a class="btn btn-ghost btn-sm" href="${propUrl(p)}" target="_blank">Ver</a>
               <a class="btn btn-ghost btn-sm" href="#editar-${esc(p.id)}">Editar</a>
+              <a class="btn btn-ghost btn-sm" href="#duplicar-${esc(p.id)}" title="Publicar otra parecida">Duplicar</a>
               <button class="btn btn-danger btn-sm del" type="button">Borrar</button>
             </div></td>
           </tr>`).join('')}
@@ -358,90 +372,218 @@ async function openFeatureModal(agency, p) {
 }
 
 // ---------------------------------------------------------------------
-// Alta / edición de propiedad
+// Pestañas del panel
 // ---------------------------------------------------------------------
-async function renderPropertyForm(agency, prop) {
+function panelTabs(active, counts = {}) {
+  const t = [
+    ['props', '#', 'Propiedades'],
+    ['devs', '#emprendimientos', 'Emprendimientos'],
+    ['busq', '#busquedas', `Búsquedas de clientes${counts.busq ? ` <span class="tab-count">${counts.busq}</span>` : ''}`],
+    ['datos', '#datos', 'Mi inmobiliaria'],
+  ];
+  return `<nav class="panel-tabs">${t.map(([k, href, l]) => `<a href="${href}" class="${k === active ? 'active' : ''}">${l}</a>`).join('')}</nav>`;
+}
+
+// ---------------------------------------------------------------------
+// Herramientas compartidas por los formularios
+// ---------------------------------------------------------------------
+
+/** Grilla de fotos con subida múltiple, arrastrar y soltar, reordenar y quitar. */
+function photoUploader(container, initial, onBusy) {
+  const photos = [...(initial || [])];
+  let uploading = 0;
+  const input = document.createElement('input');
+  input.type = 'file'; input.accept = 'image/*'; input.multiple = true; input.hidden = true;
+  container.after(input);
+  const paint = () => {
+    container.innerHTML = photos.map((src, i) => `
+      <div class="photo-item"><img src="${esc(src)}" alt="Foto ${i + 1}">
+        <div class="ph-tools">
+          ${i > 0 ? `<button type="button" data-a="first" data-i="${i}" title="Usar de portada">★</button><button type="button" data-a="left" data-i="${i}" title="Mover antes">←</button>` : ''}
+          ${i < photos.length - 1 ? `<button type="button" data-a="right" data-i="${i}" title="Mover después">→</button>` : ''}
+          <button type="button" data-a="del" data-i="${i}" title="Quitar">×</button>
+        </div></div>`).join('') +
+      `<div class="photo-drop" role="button" tabindex="0">${uploading ? `Subiendo ${uploading} foto${uploading > 1 ? 's' : ''}…` : '<b>+ Agregar fotos</b><br><small>Elegí varias juntas, o arrastralas acá</small>'}</div>`;
+    $$('[data-a]', container).forEach((b) => b.addEventListener('click', () => {
+      const i = Number(b.dataset.i);
+      if (b.dataset.a === 'del') photos.splice(i, 1);
+      else if (b.dataset.a === 'first') photos.unshift(...photos.splice(i, 1));
+      else { const j = b.dataset.a === 'left' ? i - 1 : i + 1; [photos[i], photos[j]] = [photos[j], photos[i]]; }
+      paint();
+    }));
+    const drop = $('.photo-drop', container);
+    drop.addEventListener('click', () => input.click());
+    drop.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); } });
+    drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('drag'); });
+    drop.addEventListener('dragleave', () => drop.classList.remove('drag'));
+    drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('drag'); add(e.dataTransfer.files); });
+  };
+  async function add(list) {
+    const files = [...list].filter((f) => f.type.startsWith('image/')).slice(0, 30 - photos.length - uploading);
+    if (!files.length) return;
+    uploading += files.length; onBusy?.(true); paint();
+    // De a 3 en paralelo: más rápido sin saturar el celular
+    const queue = [...files];
+    const worker = async () => {
+      while (queue.length) {
+        const f = queue.shift();
+        try { photos.push(await uploadPhoto(f)); } catch (e) { toast(`No se pudo subir ${f.name}: ${e.message}`, 'err'); }
+        uploading--; paint();
+      }
+    };
+    await Promise.all([worker(), worker(), worker()]);
+    onBusy?.(false);
+  }
+  input.addEventListener('change', () => { add(input.files); input.value = ''; });
+  paint();
+  return { get photos() { return photos; }, get busy() { return uploading > 0; } };
+}
+
+/** Mapa para marcar la ubicación, con búsqueda por dirección. */
+function locationPicker(mapEl, start, onChange) {
+  let marker = null; let map = null; let L = null;
+  const set = (lat, lng, zoom) => {
+    if (!map) return;
+    const ll = [lat, lng];
+    if (!marker) { marker = L.marker(ll, { draggable: true }).addTo(map); marker.on('dragend', () => { const p = marker.getLatLng(); onChange(+p.lat.toFixed(6), +p.lng.toFixed(6)); }); }
+    else marker.setLatLng(ll);
+    if (zoom) map.setView(ll, zoom);
+    onChange(+lat.toFixed(6), +lng.toFixed(6));
+  };
+  loadLeaflet().then((Lf) => {
+    L = Lf;
+    map = baseMap(L, mapEl, start.lat && start.lng ? [start.lat, start.lng] : (BARRIOS[start.barrio] || MDP_CENTER), start.lat ? 16 : 13);
+    if (start.lat && start.lng) set(start.lat, start.lng);
+    map.on('click', (e) => set(e.latlng.lat, e.latlng.lng));
+  }).catch(() => { mapEl.innerHTML = '<p class="muted" style="padding:12px">No se pudo cargar el mapa.</p>'; });
+  return {
+    set,
+    centerOn(barrio) { const c = BARRIOS[barrio]; if (c && map && !marker) map.setView(c, 15); },
+    async geocode(address, barrio) {
+      const q = `${address}, ${barrio ? `${barrio}, ` : ''}Mar del Plata, Buenos Aires, Argentina`;
+      const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=ar&q=${encodeURIComponent(q)}`, { headers: { Accept: 'application/json' } });
+      const [hit] = await r.json();
+      if (!hit) return false;
+      set(Number(hit.lat), Number(hit.lon), 17);
+      return true;
+    },
+  };
+}
+
+// Título automático: "Departamento 3 ambientes en Güemes"
+function autoTitle({ type, rooms, neighborhood, covered, total, gatedName, sea }) {
+  const t = TIPOS[type] || 'Propiedad';
+  const size = rooms ? `${rooms} ${Number(rooms) === 1 ? 'ambiente' : 'ambientes'}` : (covered || total) ? `${covered || total} m²` : '';
+  const extra = sea ? ' con vista al mar' : '';
+  const where = gatedName ? ` en ${gatedName}` : neighborhood ? ` en ${neighborhood}` : ' en Mar del Plata';
+  return `${t}${size ? ` ${size}` : ''}${extra}${where}`.slice(0, 140);
+}
+
+// ---------------------------------------------------------------------
+// Alta / edición de propiedad (pensado para cargar rápido, también desde el celular)
+// ---------------------------------------------------------------------
+const DRAFT_KEY = 'lf_borrador_propiedad';
+
+async function renderPropertyForm(agency, prop, copyFrom = null) {
   if (location.hash.startsWith('#editar-') && !prop) {
     app.innerHTML = '<div class="container section"><div class="empty"><h2>No encontramos esa propiedad</h2><a class="btn" href="#">Volver</a></div></div>';
     return;
   }
-  const p = prop || { operation: 'venta', type: 'departamento', currency: 'USD', status: 'activa', show_address: true, photos: [], amenities: [] };
-  let photos = [...(p.photos || [])];
+  // Borrador guardado si se cortó a mitad de camino (solo para propiedades nuevas)
+  let draft = null;
+  if (!prop && !copyFrom) { try { draft = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); } catch { /* nada */ } }
+  const base = { operation: 'venta', type: 'departamento', currency: 'USD', status: 'activa', show_address: true, photos: [], amenities: [] };
+  const p = prop || (copyFrom ? { ...copyFrom, id: undefined, title: '', status: 'activa' } : (draft || base));
+  const [devs, gated] = await Promise.all([listMyDevelopments().catch(() => []), listGatedCommunities().catch(() => [])]);
   let lat = p.lat; let lng = p.lng;
+  const customTitle = !!prop && p.title && p.title !== autoTitle({ type: p.type, rooms: p.rooms, neighborhood: p.neighborhood, covered: p.covered_m2, total: p.total_m2, gatedName: p.gated_name, sea: p.sea_view });
 
   const num = (id, label, val, extra = '') => `<div class="field"><label for="${id}">${label}</label><input id="${id}" type="number" inputmode="decimal" min="0" value="${val ?? ''}" ${extra}></div>`;
+  const pill = (id, label, on) => `<label class="check"><input type="checkbox" id="${id}" ${on ? 'checked' : ''}> ${label}</label>`;
 
   app.innerHTML = `
   <div class="container" style="max-width:860px">
     <div class="dash-head">
-      <h1 style="margin:0">${prop ? 'Editar propiedad' : 'Publicar propiedad'}</h1>
+      <h1 style="margin:0">${prop ? 'Editar propiedad' : copyFrom ? 'Publicar una copia' : 'Publicar propiedad'}</h1>
       <a class="btn btn-ghost btn-sm" href="#">← Volver</a>
     </div>
+    ${draft && !prop ? '<div class="notice notice-ok">Recuperamos lo que estabas cargando. <a href="#" id="discard">Empezar de cero</a></div>' : ''}
+    ${copyFrom ? '<div class="notice notice-ok">Copiamos todos los datos de la otra propiedad. Cambiá lo que sea distinto y publicá.</div>' : ''}
     <form class="panel" id="pf" novalidate>
+      <div class="quick-hint">Solo lo marcado con * es obligatorio. El título se arma solo. Podés cargar el resto después.</div>
+
       <div class="form-section">
-        <h3>Operación y tipo</h3>
+        <h3>1. Fotos</h3>
+        <div class="photos-grid" id="photos"></div>
+        <p class="muted" style="font-size:.85rem;margin:8px 0 0">Desde el celular podés sacarlas en el momento. La primera es la portada (★ para cambiarla).</p>
+      </div>
+
+      <div class="form-section">
+        <h3>2. Qué es</h3>
         <div class="row">
           <div class="field"><label for="p-op">Operación *</label><select id="p-op">${optionList(OPERACIONES, p.operation)}</select></div>
-          <div class="field"><label for="p-type">Tipo de propiedad *</label><select id="p-type">${optionList(TIPOS, p.type)}</select></div>
-          <div class="field"><label for="p-status">Estado</label><select id="p-status">${optionList(ESTADOS, p.status)}</select></div>
+          <div class="field"><label for="p-type">Tipo *</label><select id="p-type">${optionList(TIPOS, p.type)}</select></div>
         </div>
-        <div class="field"><label for="p-title">Título del aviso *</label><input id="p-title" maxlength="140" placeholder="Ej: Departamento 3 ambientes con balcón a la calle en Güemes" value="${esc(p.title || '')}"></div>
-      </div>
-
-      <div class="form-section">
-        <h3>Precio</h3>
         <div class="row">
-          <div class="field"><label for="p-cur">Moneda</label><select id="p-cur">${optionList({ USD: 'Dólares (US$)', ARS: 'Pesos ($)' }, p.currency)}</select></div>
+          <div class="field"><label for="p-cur">Moneda</label><select id="p-cur">${optionList({ USD: 'US$', ARS: '$' }, p.currency)}</select></div>
           ${num('p-price', 'Precio (vacío = consultar)', p.price)}
           <div class="field" id="period-wrap"><label for="p-period">Período</label><select id="p-period">${optionList(PERIODOS, p.period || 'mes')}</select></div>
-          ${num('p-exp', 'Expensas ($ por mes)', p.expenses)}
         </div>
       </div>
 
       <div class="form-section">
-        <h3>Fotos</h3>
-        <p class="muted" style="font-size:.9rem;margin-top:-4px">La primera es la portada. Podés reordenarlas con las flechas. Se achican solas para que carguen rápido.</p>
-        <div class="photos-grid" id="photos"></div>
-        <input type="file" id="p-files" accept="image/*" multiple hidden>
-      </div>
-
-      <div class="form-section">
-        <h3>Ubicación</h3>
+        <h3>3. Dónde</h3>
         <div class="row">
           <div class="field"><label for="p-barrio">Barrio *</label><select id="p-barrio">${optionList(Object.keys(BARRIOS).sort(), p.neighborhood, 'Elegí el barrio')}</select></div>
-          <div class="field"><label for="p-addr">Dirección</label><input id="p-addr" placeholder="Calle y altura" value="${esc(p.address || '')}"></div>
+          <div class="field"><label for="p-addr">Dirección</label>
+            <div style="display:flex;gap:6px"><input id="p-addr" placeholder="Ej: Güemes 2950" value="${esc(p.address || '')}"><button class="btn btn-ghost btn-sm" type="button" id="geo" title="Ubicar en el mapa">${icon('pin')}</button></div></div>
         </div>
-        <label class="check" style="margin-bottom:10px"><input type="checkbox" id="p-showaddr" ${p.show_address !== false ? 'checked' : ''}> Mostrar la dirección exacta en el aviso</label>
-        <p class="muted" style="font-size:.88rem;margin:0 0 6px">Tocá el mapa para marcar dónde está la propiedad.</p>
+        <div class="checks" style="margin-bottom:10px">
+          ${pill('p-showaddr', 'Mostrar la dirección exacta', p.show_address !== false)}
+          ${pill('p-gated', 'Está en un barrio cerrado o country', p.gated)}
+        </div>
+        <div class="field" id="gated-wrap" ${p.gated ? '' : 'hidden'}>
+          <label for="p-gatedname">Nombre del barrio cerrado</label>
+          <input id="p-gatedname" list="gated-list" maxlength="80" placeholder="Escribí el nombre" value="${esc(p.gated_name || '')}">
+          <datalist id="gated-list">${gated.map((g) => `<option value="${esc(g.name)}">`).join('')}</datalist>
+        </div>
+        <p class="muted" style="font-size:.85rem;margin:0 0 6px">Escribí la dirección y tocá ${icon('pin')} para ubicarla, o tocá el mapa.</p>
         <div id="pick-map"></div>
       </div>
 
       <div class="form-section">
-        <h3>Características</h3>
+        <h3>4. Cómo es</h3>
         <div class="row">
           ${num('p-rooms', 'Ambientes', p.rooms, 'step="1"')}
           ${num('p-bed', 'Dormitorios', p.bedrooms, 'step="1"')}
           ${num('p-bath', 'Baños', p.bathrooms, 'step="1"')}
-          ${num('p-age', 'Antigüedad (años, 0 = a estrenar)', p.age, 'step="1"')}
+          ${num('p-cov', 'm² cubiertos', p.covered_m2)}
         </div>
-        <div class="row">
-          ${num('p-cov', 'Sup. cubierta (m²)', p.covered_m2)}
-          ${num('p-tot', 'Sup. total (m²)', p.total_m2)}
+        <div class="checks" style="margin:2px 0 12px">
+          ${pill('p-garage', 'Cochera', p.garage)}
+          ${pill('p-credit', 'Apto crédito', p.credit_ok)}
+          ${pill('p-pets', 'Acepta mascotas', p.pets_ok)}
+          ${pill('p-sea', 'Vista al mar', p.sea_view)}
         </div>
-        <div class="checks" style="margin:6px 0 14px">
-          <label class="check"><input type="checkbox" id="p-garage" ${p.garage ? 'checked' : ''}> Cochera</label>
-          <label class="check"><input type="checkbox" id="p-credit" ${p.credit_ok ? 'checked' : ''}> Apto crédito</label>
-          <label class="check"><input type="checkbox" id="p-pets" ${p.pets_ok ? 'checked' : ''}> Acepta mascotas</label>
-          <label class="check"><input type="checkbox" id="p-sea" ${p.sea_view ? 'checked' : ''}> Vista al mar</label>
-        </div>
-        <label>Comodidades</label>
-        <div class="amen-checks">${AMENITIES.map((x) => `<label class="check"><input type="checkbox" class="p-amen" value="${esc(x)}" ${p.amenities?.includes(x) ? 'checked' : ''}> ${esc(x)}</label>`).join('')}</div>
+        <label for="p-desc">Descripción</label>
+        <textarea id="p-desc" maxlength="5000" placeholder="Contá cómo es: estado, orientación, luz, qué hay cerca…">${esc(p.description || '')}</textarea>
       </div>
 
-      <div class="form-section">
-        <h3>Descripción</h3>
-        <textarea id="p-desc" maxlength="5000" placeholder="Contá cómo es la propiedad, su estado, orientación, qué hay cerca…">${esc(p.description || '')}</textarea>
-      </div>
+      <details class="more" ${prop ? 'open' : ''}>
+        <summary>Más datos (opcional)</summary>
+        <div class="field" style="margin-top:10px"><label for="p-title">Título del aviso</label>
+          <input id="p-title" maxlength="140" value="${esc(customTitle ? p.title : '')}" placeholder="">
+          <small class="muted">Si lo dejás vacío se usa el sugerido.</small></div>
+        <div class="row">
+          <div class="field"><label for="p-status">Estado</label><select id="p-status">${optionList(ESTADOS, p.status)}</select></div>
+          ${num('p-exp', 'Expensas ($ por mes)', p.expenses)}
+          ${num('p-tot', 'm² totales', p.total_m2)}
+          ${num('p-age', 'Antigüedad (años, 0 = a estrenar)', p.age, 'step="1"')}
+        </div>
+        ${devs.length ? `<div class="field"><label for="p-dev">Pertenece al emprendimiento</label><select id="p-dev">${optionList(Object.fromEntries(devs.map((d) => [d.id, d.name])), p.development_id || '', 'Ninguno')}</select></div>` : ''}
+        <label>Comodidades</label>
+        <div class="amen-checks">${AMENITIES.map((x) => `<label class="check"><input type="checkbox" class="p-amen" value="${esc(x)}" ${p.amenities?.includes(x) ? 'checked' : ''}> ${esc(x)}</label>`).join('')}</div>
+      </details>
 
       <div id="pf-msg"></div>
       <div class="form-actions">
@@ -450,6 +592,36 @@ async function renderPropertyForm(agency, prop) {
       </div>
     </form>
   </div>`;
+
+  $('#discard')?.addEventListener('click', (e) => { e.preventDefault(); try { localStorage.removeItem(DRAFT_KEY); } catch { /* nada */ } route(); });
+
+  const uploader = photoUploader($('#photos'), p.photos, (busy) => { $('#pf-save').disabled = busy; if (!busy) saveDraft(); });
+  const picker = locationPicker($('#pick-map'), { lat, lng, barrio: p.neighborhood }, (a, b) => { lat = a; lng = b; saveDraft(); });
+
+  const val = (id) => ($(id) ? $(id).value.trim() : '');
+  const n = (id) => (val(id) === '' ? null : Number(val(id)));
+  const suggested = () => autoTitle({ type: val('#p-type'), rooms: n('#p-rooms'), neighborhood: val('#p-barrio'), covered: n('#p-cov'), total: n('#p-tot'), gatedName: $('#p-gated').checked ? val('#p-gatedname') : '', sea: $('#p-sea').checked });
+
+  const collect = () => {
+    const op = val('#p-op');
+    return {
+      id: prop?.id,
+      operation: op, type: val('#p-type'), status: val('#p-status') || 'activa',
+      title: val('#p-title') || suggested(),
+      currency: val('#p-cur'), price: n('#p-price'), period: op === 'venta' ? null : val('#p-period'), expenses: n('#p-exp'),
+      neighborhood: val('#p-barrio'), address: val('#p-addr') || null, show_address: $('#p-showaddr').checked, lat, lng,
+      gated: $('#p-gated').checked, gated_name: $('#p-gated').checked ? (val('#p-gatedname') || null) : null,
+      development_id: $('#p-dev') ? (Number(val('#p-dev')) || null) : (p.development_id || null),
+      rooms: n('#p-rooms'), bedrooms: n('#p-bed'), bathrooms: n('#p-bath'), age: n('#p-age'),
+      covered_m2: n('#p-cov'), total_m2: n('#p-tot'),
+      garage: $('#p-garage').checked, credit_ok: $('#p-credit').checked, pets_ok: $('#p-pets').checked, sea_view: $('#p-sea').checked,
+      amenities: $$('.p-amen:checked').map((c) => c.value),
+      description: val('#p-desc') || null,
+      photos: uploader.photos,
+    };
+  };
+  const saveDraft = () => { if (prop) return; try { localStorage.setItem(DRAFT_KEY, JSON.stringify(collect())); } catch { /* lleno o bloqueado */ } };
+  const refreshTitle = () => { $('#p-title').placeholder = suggested(); };
 
   // Período solo para alquileres; moneda por defecto según operación
   const syncOp = () => {
@@ -460,93 +632,37 @@ async function renderPropertyForm(agency, prop) {
   };
   $('#p-op').addEventListener('change', syncOp);
   syncOp();
-
-  // ---- fotos ----
-  const paintPhotos = () => {
-    $('#photos').innerHTML = photos.map((src, i) => `
-      <div class="photo-item"><img src="${esc(src)}" alt="Foto ${i + 1}">
-        <div class="ph-tools">
-          ${i > 0 ? `<button type="button" data-a="left" data-i="${i}" title="Mover antes">←</button>` : ''}
-          ${i < photos.length - 1 ? `<button type="button" data-a="right" data-i="${i}" title="Mover después">→</button>` : ''}
-          <button type="button" data-a="del" data-i="${i}" title="Quitar">×</button>
-        </div></div>`).join('') +
-      `<div class="photo-drop" id="drop" role="button" tabindex="0">+ Agregar fotos<br><small>o arrastralas acá</small></div>`;
-    $$('#photos [data-a]').forEach((b) => b.addEventListener('click', () => {
-      const i = Number(b.dataset.i);
-      if (b.dataset.a === 'del') photos.splice(i, 1);
-      else { const j = b.dataset.a === 'left' ? i - 1 : i + 1; [photos[i], photos[j]] = [photos[j], photos[i]]; }
-      paintPhotos();
-    }));
-    const drop = $('#drop');
-    drop.addEventListener('click', () => $('#p-files').click());
-    drop.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('#p-files').click(); } });
-    drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('drag'); });
-    drop.addEventListener('dragleave', () => drop.classList.remove('drag'));
-    drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('drag'); addFiles(e.dataTransfer.files); });
-  };
-  let uploading = 0;
-  async function addFiles(list) {
-    const files = [...list].filter((f) => f.type.startsWith('image/')).slice(0, 30 - photos.length);
-    if (!files.length) return;
-    uploading += files.length;
-    $('#pf-save').disabled = true;
-    $('#drop').innerHTML = `Subiendo ${uploading} foto${uploading > 1 ? 's' : ''}…`;
-    for (const f of files) {
-      try { photos.push(await uploadPhoto(f)); } catch (e) { toast(`No se pudo subir ${f.name}: ${e.message}`, 'err'); }
-      uploading--;
-      paintPhotos();
-      if (uploading) $('#drop').innerHTML = `Subiendo ${uploading}…`;
-    }
-    $('#pf-save').disabled = false;
-  }
-  $('#p-files').addEventListener('change', (e) => { addFiles(e.target.files); e.target.value = ''; });
-  paintPhotos();
-
-  // ---- mapa para marcar la ubicación ----
-  loadLeaflet().then((L) => {
-    const start = lat && lng ? [lat, lng] : (BARRIOS[p.neighborhood] || MDP_CENTER);
-    const map = baseMap(L, $('#pick-map'), start, lat ? 16 : 13);
-    let marker = lat && lng ? L.marker([lat, lng], { draggable: true }).addTo(map) : null;
-    const setPoint = (ll) => {
-      lat = +ll.lat.toFixed(6); lng = +ll.lng.toFixed(6);
-      if (!marker) { marker = L.marker(ll, { draggable: true }).addTo(map); marker.on('dragend', () => setPoint(marker.getLatLng())); }
-      else marker.setLatLng(ll);
-    };
-    marker?.on('dragend', () => setPoint(marker.getLatLng()));
-    map.on('click', (e) => setPoint(e.latlng));
-    $('#p-barrio').addEventListener('change', () => { const c = BARRIOS[$('#p-barrio').value]; if (c && !marker) map.setView(c, 15); });
-  }).catch(() => { $('#pick-map').innerHTML = '<p class="muted" style="padding:12px">No se pudo cargar el mapa.</p>'; });
+  // Dormitorios sugeridos según ambientes (si no los cargó)
+  $('#p-rooms').addEventListener('change', () => { const r = n('#p-rooms'); if (r && !val('#p-bed')) $('#p-bed').value = Math.max(r - 1, 0) || ''; if (r && !val('#p-bath')) $('#p-bath').value = 1; });
+  $('#p-gated').addEventListener('change', () => { $('#gated-wrap').hidden = !$('#p-gated').checked; });
+  $('#p-barrio').addEventListener('change', () => picker.centerOn(val('#p-barrio')));
+  $('#geo').addEventListener('click', async () => {
+    if (!val('#p-addr')) { toast('Escribí la dirección primero', 'err'); return; }
+    const b = $('#geo'); b.disabled = true;
+    try { if (!(await picker.geocode(val('#p-addr'), val('#p-barrio')))) toast('No la encontramos. Marcala tocando el mapa.', 'err'); }
+    catch { toast('No se pudo buscar la dirección. Marcala tocando el mapa.', 'err'); }
+    b.disabled = false;
+  });
+  $('#p-addr').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('#geo').click(); } });
+  $('#pf').addEventListener('input', () => { refreshTitle(); saveDraft(); });
+  $('#pf').addEventListener('change', () => { refreshTitle(); saveDraft(); });
+  refreshTitle();
 
   // ---- guardar ----
   $('#pf').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const val = (id) => $(id).value.trim();
-    const n = (id) => (val(id) === '' ? null : Number(val(id)));
     const err = (m) => { $('#pf-msg').innerHTML = `<div class="notice notice-err">${m}</div>`; $('#pf-msg').scrollIntoView({ block: 'center', behavior: 'smooth' }); };
-    const title = val('#p-title');
-    if (title.length < 5) return err('Escribí un título para el aviso (mínimo 5 letras).');
     if (!val('#p-barrio')) return err('Elegí el barrio.');
-    if (uploading) return err('Esperá a que terminen de subir las fotos.');
-    const op = val('#p-op');
+    if (uploader.busy) return err('Esperá a que terminen de subir las fotos.');
+    const data = collect();
+    if (!data.photos.length && !confirm('No cargaste fotos. Los avisos con fotos reciben muchas más consultas. ¿Publicar igual?')) return;
     // Si no marcó el mapa, usamos el centro del barrio como ubicación aproximada.
-    let showAddr = $('#p-showaddr').checked;
-    if (!lat || !lng) { [lat, lng] = BARRIOS[val('#p-barrio')] || MDP_CENTER; showAddr = false; }
-    const data = {
-      id: prop?.id,
-      operation: op, type: val('#p-type'), status: val('#p-status'), title,
-      currency: val('#p-cur'), price: n('#p-price'), period: op === 'venta' ? null : val('#p-period'), expenses: n('#p-exp'),
-      neighborhood: val('#p-barrio'), address: val('#p-addr') || null, show_address: showAddr, lat, lng,
-      rooms: n('#p-rooms'), bedrooms: n('#p-bed'), bathrooms: n('#p-bath'), age: n('#p-age'),
-      covered_m2: n('#p-cov'), total_m2: n('#p-tot'),
-      garage: $('#p-garage').checked, credit_ok: $('#p-credit').checked, pets_ok: $('#p-pets').checked, sea_view: $('#p-sea').checked,
-      amenities: $$('.p-amen:checked').map((c) => c.value),
-      description: val('#p-desc') || null,
-      photos,
-    };
+    if (!data.lat || !data.lng) { [data.lat, data.lng] = BARRIOS[data.neighborhood] || MDP_CENTER; data.show_address = false; }
     const b = $('#pf-save');
     btnBusy(b, true, 'Guardando…');
     try {
       await saveProperty(data);
+      if (!prop) { try { localStorage.removeItem(DRAFT_KEY); } catch { /* nada */ } }
       toast(prop ? 'Cambios guardados' : '¡Propiedad publicada!');
       location.hash = '';
     } catch (ex) {
@@ -554,4 +670,153 @@ async function renderPropertyForm(agency, prop) {
       btnBusy(b, false, prop ? 'Guardar cambios' : 'Publicar');
     }
   });
+}
+
+// ---------------------------------------------------------------------
+// Emprendimientos de la inmobiliaria
+// ---------------------------------------------------------------------
+async function renderDevelopments(agency) {
+  const devs = await listMyDevelopments();
+  app.innerHTML = `
+  <div class="container">
+    <div class="dash-head"><h1 style="margin:0">${esc(agency.name)}</h1>
+      <a class="btn btn-accent" href="#emprendimiento-nuevo">+ Publicar emprendimiento</a></div>
+    ${panelTabs('devs')}
+    <p class="muted">Un emprendimiento es una obra nueva o en pozo. Después podés colgarle unidades: al cargar una propiedad, en “Más datos” elegís a qué emprendimiento pertenece.</p>
+    ${devs.length ? `<div class="table-wrap"><table>
+      <thead><tr><th></th><th>Emprendimiento</th><th>Etapa</th><th>Estado</th><th>Visitas</th><th></th></tr></thead>
+      <tbody>${devs.map((d) => `<tr data-id="${d.id}">
+        <td><img class="thumb" src="${esc(d.photos?.[0] || photoOf({ type: 'departamento' }))}" alt=""></td>
+        <td><b>${esc(d.name)}</b><div class="muted" style="font-size:.82rem">${esc(d.neighborhood || '')}${d.delivery ? ` · Entrega ${esc(d.delivery)}` : ''}</div></td>
+        <td>${esc(ETAPAS[d.stage])}</td>
+        <td>${esc({ activo: 'Activo', pausado: 'Pausado', vendido: 'Vendido' }[d.status])}</td>
+        <td>${fmtNum(d.views || 0)}</td>
+        <td><div class="actions">
+          <a class="btn btn-ghost btn-sm" href="emprendimiento.html?id=${d.id}" target="_blank">Ver</a>
+          <a class="btn btn-ghost btn-sm" href="#editar-emp-${d.id}">Editar</a>
+          <button class="btn btn-danger btn-sm del" type="button">Borrar</button></div></td>
+      </tr>`).join('')}</tbody></table></div>`
+    : `<div class="empty"><h2>Todavía no publicaste emprendimientos</h2>
+       <p class="muted">Si comercializás obras nuevas o en pozo, publicalas acá: aparecen en la sección Emprendimientos del portal.</p>
+       <a class="btn btn-accent" href="#emprendimiento-nuevo">+ Publicar emprendimiento</a></div>`}
+  </div>`;
+  $$('.del').forEach((b) => b.addEventListener('click', async () => {
+    if (!confirm('¿Borrar este emprendimiento? Las unidades cargadas quedan publicadas como propiedades sueltas.')) return;
+    try { await deleteDevelopment(Number(b.closest('tr').dataset.id)); toast('Emprendimiento borrado'); route(); } catch (e) { toast(e.message, 'err'); }
+  }));
+}
+
+async function renderDevelopmentForm(agency, dev) {
+  if (location.hash.startsWith('#editar-emp-') && !dev) {
+    app.innerHTML = '<div class="container section"><div class="empty"><h2>No encontramos ese emprendimiento</h2><a class="btn" href="#emprendimientos">Volver</a></div></div>';
+    return;
+  }
+  const d = dev || { stage: 'en_construccion', currency: 'USD', status: 'activo', amenities: [], photos: [] };
+  let lat = d.lat; let lng = d.lng;
+  app.innerHTML = `
+  <div class="container" style="max-width:860px">
+    <div class="dash-head"><h1 style="margin:0">${dev ? 'Editar emprendimiento' : 'Publicar emprendimiento'}</h1>
+      <a class="btn btn-ghost btn-sm" href="#emprendimientos">← Volver</a></div>
+    <form class="panel" id="df" novalidate>
+      <div class="form-section"><h3>Fotos y renders</h3><div class="photos-grid" id="d-photos"></div></div>
+      <div class="form-section"><h3>Datos</h3>
+        <div class="field"><label for="d-name">Nombre del emprendimiento *</label><input id="d-name" maxlength="120" value="${esc(d.name || '')}" placeholder="Ej: Edificio Costa Güemes"></div>
+        <div class="row">
+          <div class="field"><label for="d-stage">Etapa</label><select id="d-stage">${optionList(ETAPAS, d.stage)}</select></div>
+          <div class="field"><label for="d-delivery">Entrega estimada</label><input id="d-delivery" maxlength="40" value="${esc(d.delivery || '')}" placeholder="Ej: Diciembre 2027"></div>
+          <div class="field"><label for="d-status">Estado</label><select id="d-status">${optionList({ activo: 'Activo', pausado: 'Pausado', vendido: 'Vendido' }, d.status)}</select></div>
+        </div>
+        <div class="row">
+          <div class="field"><label for="d-cur">Moneda</label><select id="d-cur">${optionList({ USD: 'US$', ARS: '$' }, d.currency)}</select></div>
+          <div class="field"><label for="d-price">Precio desde</label><input id="d-price" type="number" min="0" inputmode="numeric" value="${d.price_from ?? ''}"></div>
+          <div class="field"><label for="d-units">Unidades</label><input id="d-units" maxlength="120" value="${esc(d.units_summary || '')}" placeholder="Ej: Monoambientes, 2 y 3 ambientes"></div>
+        </div>
+        <label class="check" style="margin-bottom:12px"><input type="checkbox" id="d-fin" ${d.financing ? 'checked' : ''}> Tiene financiación</label>
+        <label for="d-desc">Descripción</label>
+        <textarea id="d-desc" maxlength="5000" placeholder="Ubicación, materiales, amenities, formas de pago…">${esc(d.description || '')}</textarea>
+      </div>
+      <div class="form-section"><h3>Dónde</h3>
+        <div class="row">
+          <div class="field"><label for="d-barrio">Barrio</label><select id="d-barrio">${optionList(Object.keys(BARRIOS).sort(), d.neighborhood, 'Elegí el barrio')}</select></div>
+          <div class="field"><label for="d-addr">Dirección</label><div style="display:flex;gap:6px"><input id="d-addr" value="${esc(d.address || '')}"><button class="btn btn-ghost btn-sm" type="button" id="d-geo">${icon('pin')}</button></div></div>
+        </div>
+        <div id="pick-map"></div>
+      </div>
+      <details class="more"><summary>Amenities</summary>
+        <div class="amen-checks" style="margin-top:10px">${AMENITIES.map((x) => `<label class="check"><input type="checkbox" class="d-amen" value="${esc(x)}" ${d.amenities?.includes(x) ? 'checked' : ''}> ${esc(x)}</label>`).join('')}</div>
+      </details>
+      <div id="df-msg"></div>
+      <div class="form-actions"><a class="btn btn-ghost" href="#emprendimientos">Cancelar</a>
+        <button class="btn btn-accent" id="df-save" type="submit">${dev ? 'Guardar cambios' : 'Publicar'}</button></div>
+    </form>
+  </div>`;
+  const uploader = photoUploader($('#d-photos'), d.photos, (busy) => { $('#df-save').disabled = busy; });
+  const picker = locationPicker($('#pick-map'), { lat, lng, barrio: d.neighborhood }, (a, b) => { lat = a; lng = b; });
+  $('#d-barrio').addEventListener('change', () => picker.centerOn($('#d-barrio').value));
+  $('#d-geo').addEventListener('click', async () => {
+    if (!$('#d-addr').value.trim()) return;
+    try { if (!(await picker.geocode($('#d-addr').value.trim(), $('#d-barrio').value))) toast('No la encontramos. Marcala tocando el mapa.', 'err'); } catch { toast('No se pudo buscar la dirección.', 'err'); }
+  });
+  $('#df').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const err = (m) => { $('#df-msg').innerHTML = `<div class="notice notice-err">${m}</div>`; };
+    const name = $('#d-name').value.trim();
+    if (name.length < 2) return err('Escribí el nombre del emprendimiento.');
+    if (uploader.busy) return err('Esperá a que terminen de subir las fotos.');
+    if (!lat && $('#d-barrio').value) [lat, lng] = BARRIOS[$('#d-barrio').value];
+    const b = $('#df-save'); btnBusy(b, true, 'Guardando…');
+    try {
+      await saveDevelopment({
+        id: dev?.id, name, stage: $('#d-stage').value, status: $('#d-status').value,
+        delivery: $('#d-delivery').value.trim() || null, currency: $('#d-cur').value,
+        price_from: $('#d-price').value === '' ? null : Number($('#d-price').value),
+        units_summary: $('#d-units').value.trim() || null, financing: $('#d-fin').checked,
+        description: $('#d-desc').value.trim() || null,
+        neighborhood: $('#d-barrio').value || null, address: $('#d-addr').value.trim() || null, lat: lat || null, lng: lng || null,
+        amenities: $$('.d-amen:checked').map((c) => c.value), photos: uploader.photos,
+      });
+      toast(dev ? 'Cambios guardados' : '¡Emprendimiento publicado!');
+      location.hash = '#emprendimientos';
+    } catch (ex) { err(esc(ex.message)); btnBusy(b, false, 'Guardar'); }
+  });
+}
+
+// ---------------------------------------------------------------------
+// Búsquedas de clientes ("¿No encontrás lo que buscás?")
+// ---------------------------------------------------------------------
+async function renderSearches(agency) {
+  if (!agency.approved) {
+    app.innerHTML = `<div class="container">${panelTabs('busq')}<div class="empty"><h2>Disponible cuando tu inmobiliaria esté aprobada</h2>
+      <p class="muted">Acá vas a ver lo que buscan las personas que no encontraron su propiedad en el portal.</p></div></div>`;
+    return;
+  }
+  const list = (await listSearchRequests().catch(() => [])).filter((r) => r.status === 'abierta');
+  const sym = (c) => (c === 'USD' ? 'US$' : '$');
+  app.innerHTML = `
+  <div class="container">
+    <div class="dash-head"><h1 style="margin:0">${esc(agency.name)}</h1></div>
+    ${panelTabs('busq')}
+    <p class="muted">Personas que no encontraron lo que buscaban. Si tenés algo para ofrecerles, escribiles por WhatsApp.</p>
+    ${list.length ? `<div class="grid">${list.map((r) => {
+      const what = [r.type ? TIPOS[r.type] : 'Propiedad', r.rooms ? `${r.rooms}+ amb.` : '', OPERACIONES[r.operation] ? `en ${OPERACIONES[r.operation].toLowerCase()}` : ''].filter(Boolean).join(' ');
+      const msg = `Hola ${r.name.split(' ')[0]}! Soy de ${agency.name}. Vi en Inmobiliarias MDP que buscás ${what.toLowerCase()}${r.neighborhoods?.length ? ` en ${r.neighborhoods.join(', ')}` : ''}. Tengo algo que te puede interesar:`;
+      return `<div class="panel" style="margin:0">
+        <div class="muted" style="font-size:.8rem">${esc(timeAgoShort(r.created_at))}</div>
+        <h3 style="margin:4px 0 6px;font-size:1.05rem">${esc(what)}</h3>
+        ${r.neighborhoods?.length ? `<div class="card-loc">${icon('pin')}${esc(r.neighborhoods.join(', '))}</div>` : ''}
+        ${r.budget_max ? `<div style="font-weight:700;margin-top:4px">Hasta ${sym(r.currency)} ${fmtNum(r.budget_max)}</div>` : ''}
+        ${r.message ? `<p style="margin:8px 0 0;font-size:.92rem">“${esc(r.message)}”</p>` : ''}
+        <div style="margin-top:12px;font-size:.9rem"><b>${esc(r.name)}</b></div>
+        <a class="btn btn-wa btn-sm" style="margin-top:8px" target="_blank" rel="noopener" href="${waLink(r.phone.replace(/\D/g, '').replace(/^0/, '').replace(/^(?!54)/, '549'), msg)}">${icon('wa')} Escribirle</a>
+      </div>`;
+    }).join('')}</div>` : '<div class="empty"><h2>No hay búsquedas por ahora</h2><p class="muted">Cuando alguien deje su búsqueda en el portal, aparece acá.</p></div>'}
+  </div>`;
+}
+
+function timeAgoShort(iso) {
+  const h = Math.floor((Date.now() - new Date(iso)) / 3600000);
+  if (h < 1) return 'Hace menos de una hora';
+  if (h < 24) return `Hace ${h} h`;
+  const d = Math.floor(h / 24);
+  return d === 1 ? 'Ayer' : `Hace ${d} días`;
 }

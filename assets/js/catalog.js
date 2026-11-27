@@ -73,3 +73,9 @@ export const AMENITIES = [
   'Calefacción central', 'Losa radiante', 'Aire acondicionado', 'Amoblado',
   'Baulera', 'Cochera cubierta', 'Apto profesional', 'Apto comercial',
 ];
+
+export const ETAPAS = {
+  en_pozo: 'En pozo',
+  en_construccion: 'En construcción',
+  terminado: 'Terminado',
+};

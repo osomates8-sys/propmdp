@@ -1,7 +1,7 @@
 import { CONFIG } from '../config.js';
 import { TIPOS, BARRIOS } from '../catalog.js';
-import { getFeatured, getLatest, listAgencies, searchProperties } from '../data.js';
-import { $, $$, esc, card, skeletonCards, mountLayout, optionList, icon, fmtNum } from '../ui.js';
+import { getFeatured, getLatest, listAgencies, searchProperties, listDevelopments, listGatedCommunities } from '../data.js';
+import { $, $$, esc, card, devCard, skeletonCards, mountLayout, optionList, icon, fmtNum } from '../ui.js';
 
 mountLayout();
 
@@ -51,6 +51,29 @@ $('#app').innerHTML = `
   <div class="container">
     <div class="section-head"><h2>Últimos ingresos</h2><a href="buscar.html?orden=recientes">Ver más →</a></div>
     <div class="grid" id="latest">${skeletonCards(4)}</div>
+  </div>
+</section>
+
+<section class="section" style="padding-top:0" id="devs-wrap" hidden>
+  <div class="container">
+    <div class="section-head"><h2>Emprendimientos</h2><a href="emprendimientos.html">Ver todos →</a></div>
+    <div class="grid" id="devs"></div>
+  </div>
+</section>
+
+<section class="section" style="padding-top:0">
+  <div class="container">
+    <div class="section-head"><h2>Barrios cerrados y countries</h2><a href="barrios-cerrados.html">Ver todos →</a></div>
+    <div class="chips" id="gated"><a class="chip" href="barrios-cerrados.html">${icon('pin')}Ver propiedades en barrios cerrados</a></div>
+  </div>
+</section>
+
+<section class="section" style="padding-top:0">
+  <div class="container">
+    <div class="busco-card">
+      <div><h2>¿No encontrás lo que buscás?</h2><p>Contanos qué necesitás y les llega a todas las inmobiliarias de la ciudad.</p></div>
+      <a class="btn btn-accent" href="busco.html">Dejar mi búsqueda</a>
+    </div>
   </div>
 </section>
 
@@ -124,6 +147,17 @@ Promise.all(['venta', 'alquiler', 'temporario'].map((o) => searchProperties({ op
       <div><b>${fmtNum(t.total)}</b>temporarios</div>
       <div><b>${fmtNum(ags.length)}</b>inmobiliarias</div>`;
   });
+}).catch(() => {});
+
+listDevelopments({ limit: 4 }).then((ds) => {
+  if (!ds.length) return;
+  $('#devs').innerHTML = ds.map(devCard).join('');
+  $('#devs-wrap').hidden = false;
+}).catch(() => {});
+
+listGatedCommunities().then((gs) => {
+  if (!gs.length) return;
+  $('#gated').innerHTML = gs.slice(0, 14).map((g) => `<a class="chip" href="barrios-cerrados.html?barrio=${encodeURIComponent(g.name)}">${icon('pin')}${esc(g.name)} <b>${g.count}</b></a>`).join('');
 }).catch(() => {});
 
 const POPULARES = ['Centro', 'La Perla', 'Playa Grande', 'Güemes', 'Los Troncos', 'Chauvín', 'Plaza Mitre', 'Varese', 'Constitución', 'Punta Mogotes', 'Bosque Peralta Ramos', 'Sierra de los Padres', 'San Carlos', 'Stella Maris'];

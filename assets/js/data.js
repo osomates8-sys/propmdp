@@ -60,6 +60,8 @@ function matches(p, f) {
   if (f.credito && !p.credit_ok) return false;
   if (f.mascotas && !p.pets_ok) return false;
   if (f.mar && !p.sea_view) return false;
+  if (f.cerrado && !p.gated) return false;
+  if (f.cerradoNombre && p.gated_name !== f.cerradoNombre) return false;
   if (f.q) {
     const t = norm(f.q);
     const hay = norm([p.title, p.description, p.address, p.neighborhood, p.agency?.name].join(' '));
@@ -109,6 +111,8 @@ export async function searchProperties(f = {}) {
   if (f.credito) q = q.eq('credit_ok', true);
   if (f.mascotas) q = q.eq('pets_ok', true);
   if (f.mar) q = q.eq('sea_view', true);
+  if (f.cerrado) q = q.eq('gated', true);
+  if (f.cerradoNombre) q = q.eq('gated_name', f.cerradoNombre);
   if (f.q) {
     const t = f.q.replace(/[%,()*]/g, ' ').trim();
     if (t) q = q.or(`title.ilike.%${t}%,description.ilike.%${t}%,address.ilike.%${t}%`);
@@ -570,6 +574,112 @@ export async function adminDecideFeature(id, approve) {
   const c = await sb();
   const { error } = await c.rpc('decide_feature_request', { p_request: id, p_approve: approve });
   if (error) throw new Error(error.message);
+}
+
+// ---------------------------------------------------------------------
+// Barrios cerrados
+// ---------------------------------------------------------------------
+
+/** Nombres de barrios cerrados con propiedades publicadas, y cuántas tiene cada uno. */
+export async function listGatedCommunities() {
+  let rows;
+  if (DEMO) rows = demoPublic().filter((p) => p.gated);
+  else {
+    const c = await sb();
+    rows = check(await c.from('properties').select('gated_name').eq('gated', true).in('status', PUBLIC_STATUSES));
+  }
+  const counts = {};
+  rows.forEach((r) => { const n = (r.gated_name || '').trim(); if (n) counts[n] = (counts[n] || 0) + 1; });
+  return Object.entries(counts).map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+}
+
+// ---------------------------------------------------------------------
+// Emprendimientos
+// ---------------------------------------------------------------------
+const DEV_SELECT = `*, agency:agencies(${AGENCY_FIELDS})`;
+
+export async function listDevelopments({ stage, barrio, limit = 60 } = {}) {
+  if (DEMO) {
+    const ags = demoAgencies();
+    return (demoState().devs || []).filter((d) => d.status !== 'pausado')
+      .filter((d) => (!stage || d.stage === stage) && (!barrio || d.neighborhood === barrio))
+      .map((d) => ({ ...d, agency: ags.find((a) => a.id === d.agency_id) }));
+  }
+  const c = await sb();
+  let q = c.from('developments').select(DEV_SELECT).in('status', ['activo', 'vendido']);
+  if (stage) q = q.eq('stage', stage);
+  if (barrio) q = q.eq('neighborhood', barrio);
+  return check(await q.order('featured', { ascending: false }).order('created_at', { ascending: false }).limit(limit));
+}
+
+export async function getDevelopment(id) {
+  if (DEMO) { const d = (demoState().devs || []).find((x) => String(x.id) === String(id)); return d ? { ...d, agency: demoAgencies().find((a) => a.id === d.agency_id) } : null; }
+  const c = await sb();
+  return check(await c.from('developments').select(DEV_SELECT).eq('id', id).maybeSingle());
+}
+
+export async function getDevelopmentUnits(id) {
+  if (DEMO) return demoPublic().filter((p) => String(p.development_id) === String(id));
+  const c = await sb();
+  return check(await c.from('properties').select(SELECT).eq('development_id', id).in('status', PUBLIC_STATUSES).order('price'));
+}
+
+export async function addDevelopmentView(id) {
+  if (DEMO) return;
+  try { const c = await sb(); await c.rpc('increment_development_views', { pid: Number(id) }); } catch { /* no crítico */ }
+}
+
+export async function listMyDevelopments() {
+  const ag = await getMyAgency();
+  if (!ag) return [];
+  if (DEMO) return (demoState().devs || []).filter((d) => d.agency_id === ag.id);
+  const c = await sb();
+  return check(await c.from('developments').select('*').eq('agency_id', ag.id).order('created_at', { ascending: false }));
+}
+
+export async function saveDevelopment(d) {
+  const ag = await getMyAgency();
+  if (!ag) throw new Error('Primero completá los datos de tu inmobiliaria.');
+  const row = { ...d };
+  delete row.agency; delete row.views; delete row.featured; delete row.created_at; delete row.updated_at;
+  if (DEMO) {
+    const s = demoState(); s.devs = s.devs || [];
+    if (row.id) s.devs = s.devs.map((x) => (x.id === row.id ? { ...x, ...row } : x));
+    else { row.id = s.nextId++; s.devs.unshift({ ...row, agency_id: ag.id, status: row.status || 'activo', created_at: new Date().toISOString() }); }
+    demoSave(s); return row;
+  }
+  const c = await sb();
+  if (row.id) { const id = row.id; delete row.id; delete row.agency_id; return check(await c.from('developments').update(row).eq('id', id).select().single()); }
+  delete row.id;
+  return check(await c.from('developments').insert({ ...row, agency_id: ag.id }).select().single());
+}
+
+export async function deleteDevelopment(id) {
+  if (DEMO) { const s = demoState(); s.devs = (s.devs || []).filter((x) => x.id !== id); demoSave(s); return; }
+  const c = await sb();
+  check(await c.from('developments').delete().eq('id', id));
+}
+
+// ---------------------------------------------------------------------
+// "¿No encontrás lo que buscás?"
+// ---------------------------------------------------------------------
+export async function createSearchRequest(r) {
+  if (DEMO) { const s = demoState(); s.searches = [{ ...r, id: Date.now(), created_at: new Date().toISOString(), status: 'abierta' }, ...(s.searches || [])]; demoSave(s); return; }
+  const c = await sb();
+  const { error } = await c.from('search_requests').insert(r);
+  if (error) throw new Error(/check/i.test(error.message) ? 'Revisá los datos que cargaste.' : error.message);
+}
+
+export async function listSearchRequests() {
+  if (DEMO) return demoState().searches || [];
+  const c = await sb();
+  return check(await c.from('search_requests').select('*').order('created_at', { ascending: false }).limit(300));
+}
+
+export async function adminCloseSearchRequest(id) {
+  if (DEMO) return;
+  const c = await sb();
+  check(await c.from('search_requests').update({ status: 'cerrada' }).eq('id', id));
 }
 
 export function resetDemo() { try { localStorage.removeItem(LS_KEY); } catch { /* nada */ } }

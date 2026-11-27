@@ -19,6 +19,14 @@ Es un sitio estático (HTML + JavaScript, sin compilar) que usa **Supabase** com
 
 Si una inmobiliaria se registra sin invitación, puede cargar sus propiedades, pero no se ven en el portal hasta que la apruebes.
 
+### Secciones
+- **Barrios cerrados** (`barrios-cerrados.html`): propiedades marcadas como “en barrio cerrado o country”, agrupadas por nombre del barrio.
+- **Emprendimientos** (`emprendimientos.html`, `emprendimiento.html`): obras en pozo, en construcción o terminadas, con sus unidades disponibles.
+- **¿No encontrás lo que buscás?** (`busco.html`): la persona deja qué busca y su WhatsApp; lo ven todas las inmobiliarias aprobadas en su panel (“Búsquedas de clientes”).
+
+### Carga rápida de propiedades
+Solo son obligatorios operación, tipo y barrio. El título se arma solo, los dormitorios se sugieren según los ambientes, la dirección se ubica en el mapa con un botón, las fotos se suben varias a la vez (y se achican solas), lo que se está cargando queda guardado si se corta, y cualquier aviso se puede **duplicar** para publicar otro parecido.
+
 ### Destacados pagos
 Publicar es gratis. Si una inmobiliaria quiere más visibilidad, toca **Destacar** en su panel y elige un plan (por ejemplo 7, 15 o 30 días). El pedido te llega a `admin.html → Destacados`: le cobrás (botón de WhatsApp con el mensaje listo) y, cuando paga, tocás **Aprobar**. El aviso aparece en la portada y primero en las búsquedas con la etiqueta ⭐ Destacada, y **vence solo** al terminar el plan. Los precios y el texto de “cómo se paga” se editan en `admin.html → Precios y pago`.
 
@@ -31,7 +39,7 @@ Mientras `assets/js/config.js` no tenga los datos de Supabase, el sitio funciona
 ## Puesta en marcha
 
 1. **Crear el proyecto en Supabase** (plan gratis) en https://supabase.com.
-2. **Crear las tablas:** en *SQL Editor* pegá todo `supabase/schema.sql` y tocá *Run*. Después hacé lo mismo con `supabase/destacados.sql`.
+2. **Crear las tablas:** en *SQL Editor* pegá todo `supabase/schema.sql` y tocá *Run*. Después hacé lo mismo con `supabase/destacados.sql` y `supabase/secciones.sql`.
 3. **Conectar el sitio:** en *Project Settings → API* copiá la *Project URL* y la *anon public key* en `assets/js/config.js` (`supabaseUrl` y `supabaseAnonKey`). Completá también `contactWhatsapp` y `contactEmail`.
 4. **Configurar el mail de registro:** en *Authentication → URL Configuration* poné la dirección del sitio publicado como *Site URL*.
 5. **Hacerte administrador:** registrate en `panel.html` y después corré en el SQL Editor:

@@ -8,7 +8,7 @@ import {
 
 // ---- estado desde la URL ------------------------------------------------
 const NUM = ['pmin', 'pmax', 'amb', 'dorm', 'banos', 'page'];
-const BOOL = ['cochera', 'credito', 'mascotas', 'mar'];
+const BOOL = ['cochera', 'credito', 'mascotas', 'mar', 'cerrado'];
 const STR = ['op', 'tipo', 'barrio', 'moneda', 'q', 'orden', 'agencia', 'vista'];
 
 function readState() {
@@ -71,6 +71,7 @@ $('#app').innerHTML = `
       <label class="check"><input type="checkbox" id="f-credito"> Apto crédito</label>
       <label class="check"><input type="checkbox" id="f-mascotas"> Acepta mascotas</label>
       <label class="check"><input type="checkbox" id="f-mar"> Vista al mar</label>
+      <label class="check"><input type="checkbox" id="f-cerrado"> En barrio cerrado</label>
     </div>
     <div class="field"><label for="f-q">Palabras clave</label><input id="f-q" type="search" placeholder="Ej: pileta, balcón, Güemes"></div>
     <div class="filters-apply"><button class="btn btn-block" id="f-apply" type="button">Ver resultados</button>
@@ -192,6 +193,7 @@ function chips(s) {
   if (s.credito) out.push(['credito', 'Apto crédito']);
   if (s.mascotas) out.push(['mascotas', 'Acepta mascotas']);
   if (s.mar) out.push(['mar', 'Vista al mar']);
+  if (s.cerrado) out.push(['cerrado', 'Barrio cerrado']);
   if (s.q) out.push(['q', `“${s.q}”`]);
   if (s.agencia) out.push(['agencia', 'Inmobiliaria']);
   $('#chips').innerHTML = out.map(([k, l]) => `<button type="button" data-k="${k}">${esc(l)} ${icon('close')}</button>`).join('');
@@ -237,7 +239,7 @@ async function run() {
       return;
     }
     if (!items.length) {
-      $('#r-list').innerHTML = `<div class="empty"><h2>No encontramos propiedades</h2><p class="muted">Probá sacando algún filtro o buscando en otro barrio.</p><button class="btn" id="e-clear">Limpiar filtros</button></div>`;
+      $('#r-list').innerHTML = `<div class="empty"><h2>No encontramos propiedades</h2><p class="muted">Probá sacando algún filtro, o dejanos tu búsqueda y las inmobiliarias te avisan cuando aparezca algo.</p><div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><button class="btn btn-ghost" id="e-clear">Limpiar filtros</button><a class="btn btn-accent" href="busco.html?${new URLSearchParams({ op: state.op || 'venta', ...(state.tipo ? { tipo: state.tipo } : {}), ...(state.barrio ? { barrio: state.barrio } : {}) })}">Dejar mi búsqueda</a></div></div>`;
       $('#e-clear').addEventListener('click', () => apply({ op: state.op }));
     } else {
       $('#r-list').innerHTML = `<div class="grid">${items.map(card).join('')}</div>`;

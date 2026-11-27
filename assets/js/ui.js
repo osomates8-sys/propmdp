@@ -1,7 +1,7 @@
 // Piezas de interfaz compartidas: encabezado, pie, tarjetas, formato.
 import { CONFIG } from './config.js';
 import { DEMO, isFeatured } from './data.js';
-import { OPERACIONES, TIPOS, PERIODOS } from './catalog.js';
+import { OPERACIONES, TIPOS, PERIODOS, ETAPAS } from './catalog.js';
 
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -76,6 +76,7 @@ export function specs(p, max = 4) {
 
 export function card(p) {
   const badges = [`<span class="badge badge-${esc(p.operation)}">${esc(OPERACIONES[p.operation] || '')}</span>`];
+  if (p.gated) badges.push('<span class="badge badge-gated">Barrio cerrado</span>');
   if (isFeatured(p)) badges.push(`<span class="badge badge-featured">${icon('star')}Destacada</span>`);
   if (p.status === 'reservada') badges.push('<span class="badge badge-reserved">Reservada</span>');
   const period = fmtPeriod(p);
@@ -108,6 +109,8 @@ const NAV = [
   ['comprar', 'buscar.html?op=venta', 'Comprar'],
   ['alquilar', 'buscar.html?op=alquiler', 'Alquilar'],
   ['temporario', 'buscar.html?op=temporario', 'Temporario'],
+  ['emprendimientos', 'emprendimientos.html', 'Emprendimientos'],
+  ['cerrados', 'barrios-cerrados.html', 'Barrios cerrados'],
   ['inmobiliarias', 'inmobiliarias.html', 'Inmobiliarias'],
 ];
 
@@ -166,7 +169,10 @@ export function mountLayout(active = '') {
           <li><a href="buscar.html?op=venta">Propiedades en venta</a></li>
           <li><a href="buscar.html?op=alquiler">Alquileres</a></li>
           <li><a href="buscar.html?op=temporario">Alquiler temporario</a></li>
+          <li><a href="emprendimientos.html">Emprendimientos</a></li>
+          <li><a href="barrios-cerrados.html">Barrios cerrados</a></li>
           <li><a href="inmobiliarias.html">Inmobiliarias</a></li>
+          <li><a href="busco.html">¿No encontrás lo que buscás?</a></li>
         </ul>
       </div>
       <div>
@@ -256,4 +262,51 @@ export function priceMarker(L, p) {
     ? `US$${p.price >= 1e6 ? (p.price / 1e6).toFixed(1) + 'M' : Math.round(p.price / 1000) + 'k'}`
     : `$${p.price >= 1e6 ? (p.price / 1e6).toFixed(1) + 'M' : Math.round(p.price / 1000) + 'k'}`;
   return L.divIcon({ className: 'price-pin', html: `<span>${esc(short)}</span>`, iconSize: null });
+}
+
+export function devCard(d) {
+  const from = d.price_from ? `Desde ${d.currency === 'USD' ? 'US$' : '$'} ${fmtNum(d.price_from)}` : 'Consultar precios';
+  return `
+  <a class="card" href="emprendimiento.html?id=${encodeURIComponent(d.id)}">
+    <div class="card-media">
+      <img src="${esc(d.photos?.[0] || placeholder('departamento'))}" alt="${esc(d.name)}" loading="lazy" decoding="async">
+      <div class="card-badges"><span class="badge badge-stage">${esc(ETAPAS[d.stage] || '')}</span>${d.status === 'vendido' ? '<span class="badge badge-reserved">Vendido</span>' : ''}${d.financing ? '<span class="badge badge-featured">Financiación</span>' : ''}</div>
+    </div>
+    <div class="card-body">
+      <h3 class="card-title" style="font-size:1.1rem;margin:0">${esc(d.name)}</h3>
+      <div class="card-loc">${icon('pin')}${esc(d.neighborhood || 'Mar del Plata')}</div>
+      <div class="card-price" style="font-size:1.1rem;margin-top:6px">${esc(from)}</div>
+      ${d.units_summary ? `<div class="card-exp">${esc(d.units_summary)}</div>` : ''}
+      ${d.delivery ? `<div class="card-exp">Entrega: ${esc(d.delivery)}</div>` : ''}
+      ${d.agency ? `<div class="card-agency">${esc(d.agency.name)}</div>` : ''}
+    </div>
+  </a>`;
+}
+
+/** Visor de fotos a pantalla completa (flechas, teclado y deslizar). */
+export function lightbox(photos, start) {
+  let i = start;
+  const el = document.createElement('div');
+  el.className = 'lightbox';
+  el.setAttribute('role', 'dialog');
+  el.setAttribute('aria-modal', 'true');
+  el.innerHTML = `<img alt=""><button class="lb-close" aria-label="Cerrar">×</button>
+    ${photos.length > 1 ? '<button class="lb-prev" aria-label="Anterior">‹</button><button class="lb-next" aria-label="Siguiente">›</button>' : ''}
+    <div class="lb-count"></div>`;
+  const show = () => { $('img', el).src = photos[i]; $('.lb-count', el).textContent = `${i + 1} / ${photos.length}`; };
+  const go = (d) => { i = (i + d + photos.length) % photos.length; show(); };
+  const close = () => { el.remove(); document.removeEventListener('keydown', onKey); document.body.style.overflow = ''; };
+  const onKey = (e) => { if (e.key === 'Escape') close(); if (e.key === 'ArrowLeft') go(-1); if (e.key === 'ArrowRight') go(1); };
+  el.addEventListener('click', (e) => { if (e.target === el) close(); });
+  $('.lb-close', el).addEventListener('click', close);
+  $('.lb-prev', el)?.addEventListener('click', () => go(-1));
+  $('.lb-next', el)?.addEventListener('click', () => go(1));
+  let x0 = null;
+  el.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; }, { passive: true });
+  el.addEventListener('touchend', (e) => { if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0; if (Math.abs(dx) > 40) go(dx < 0 ? 1 : -1); x0 = null; });
+  document.addEventListener('keydown', onKey);
+  document.body.style.overflow = 'hidden';
+  document.body.append(el);
+  show();
+  $('.lb-close', el).focus();
 }

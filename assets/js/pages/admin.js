@@ -6,7 +6,9 @@ import {
   DEMO, currentUser, isAdmin, adminListAgencies, adminSetApproved, adminListProperties, adminSetFeatured,
   adminListInvitations, adminCreateInvitation, adminDeleteInvitation,
   adminListFeatureRequests, adminDecideFeature, listPlans, adminSavePlan, adminDeletePlan, getSetting, adminSetSetting, isFeatured,
+  listSearchRequests, adminCloseSearchRequest,
 } from '../data.js';
+import { TIPOS } from '../catalog.js';
 import { $, $$, esc, mountLayout, fmtPrice, fmtNum, toast, setMeta, waLink, propUrl, fmtDate } from '../ui.js';
 
 mountLayout();
@@ -29,11 +31,12 @@ if (!user || !(await isAdmin().catch(() => false))) {
       <button role="tab" data-t="inv" aria-selected="false">Invitaciones</button>
       <button role="tab" data-t="ags" aria-selected="false">Inmobiliarias</button>
       <button role="tab" data-t="props" aria-selected="false">Propiedades</button>
+      <button role="tab" data-t="busq" aria-selected="false">Búsquedas</button>
       <button role="tab" data-t="precios" aria-selected="false">Precios y pago</button>
     </div>
     <div id="tab"></div>
   </div>`;
-  const tabs = { dest: renderFeatured, inv: renderInvites, ags: renderAgencies, props: renderProps, precios: renderPrices };
+  const tabs = { dest: renderFeatured, inv: renderInvites, ags: renderAgencies, props: renderProps, precios: renderPrices, busq: renderSearches };
   $$('[role=tab]').forEach((t) => t.addEventListener('click', () => {
     $$('[role=tab]').forEach((x) => x.setAttribute('aria-selected', String(x === t)));
     tabs[t.dataset.t]();
@@ -273,4 +276,30 @@ async function renderPrices() {
   $('#save-pay').addEventListener('click', async () => {
     try { await adminSetSetting('pago_instrucciones', $('#pay').value.trim()); toast('Guardado'); } catch (e) { toast(e.message, 'err'); }
   });
+}
+
+// ---------------------------------------------------------------------
+// Búsquedas que dejó la gente ("¿No encontrás lo que buscás?")
+// ---------------------------------------------------------------------
+async function renderSearches() {
+  $('#tab').innerHTML = '<div class="spinner"></div>';
+  const list = await listSearchRequests();
+  const sym = (c) => (c === 'USD' ? 'US$' : '$');
+  $('#tab').innerHTML = `
+    <p class="muted">Las ven todas las inmobiliarias aprobadas en su panel. Cerrá las que ya no sirvan (spam o resueltas) para que no les aparezcan más.</p>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Fecha</th><th>Busca</th><th>Barrios</th><th>Presupuesto</th><th>Contacto</th><th>Estado</th><th></th></tr></thead>
+      <tbody>${list.map((r) => `<tr data-id="${r.id}">
+        <td>${fmtDate(r.created_at)}</td>
+        <td>${esc([r.type ? TIPOS[r.type] : 'Propiedad', r.rooms ? `${r.rooms}+ amb.` : '', r.operation].filter(Boolean).join(' · '))}${r.message ? `<div class="muted" style="font-size:.82rem">“${esc(r.message.slice(0, 120))}”</div>` : ''}</td>
+        <td style="font-size:.88rem">${esc((r.neighborhoods || []).join(', ') || '—')}</td>
+        <td>${r.budget_max ? `${sym(r.currency)} ${fmtNum(r.budget_max)}` : '—'}</td>
+        <td style="font-size:.88rem">${esc(r.name)}<br>${esc(r.phone)}${r.email ? `<br>${esc(r.email)}` : ''}</td>
+        <td><span class="status-pill ${r.status === 'abierta' ? 'st-activa' : 'st-vendida'}">${esc(r.status)}</span></td>
+        <td>${r.status === 'abierta' ? '<button class="btn btn-ghost btn-sm close" type="button">Cerrar</button>' : ''}</td>
+      </tr>`).join('') || '<tr><td colspan="7" class="muted">Todavía nadie dejó una búsqueda.</td></tr>'}</tbody>
+    </table></div>`;
+  $$('#tab .close').forEach((b) => b.addEventListener('click', async () => {
+    try { await adminCloseSearchRequest(Number(b.closest('tr').dataset.id)); renderSearches(); } catch (e) { toast(e.message, 'err'); }
+  }));
 }
