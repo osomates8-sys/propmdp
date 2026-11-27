@@ -153,7 +153,6 @@ export function mountLayout(active = '') {
 
   const footer = document.createElement('footer');
   footer.className = 'site-footer';
-  const wa = CONFIG.contactWhatsapp ? `<li><a href="${waLink(CONFIG.contactWhatsapp, 'Hola! Les escribo desde el portal.')}" target="_blank" rel="noopener">WhatsApp</a></li>` : '';
   const mail = CONFIG.contactEmail ? `<li><a href="mailto:${esc(CONFIG.contactEmail)}">${esc(CONFIG.contactEmail)}</a></li>` : '';
   footer.innerHTML = `
     <div class="container footer-grid">
@@ -179,7 +178,7 @@ export function mountLayout(active = '') {
       </div>
       <div>
         <h4>Contacto</h4>
-        <ul>${wa}${mail}<li>Mar del Plata, Buenos Aires</li></ul>
+        <ul>${mail}<li><a href="panel.html#registro">¿Sos inmobiliaria? Sumate</a></li><li>Mar del Plata, Buenos Aires</li></ul>
       </div>
     </div>
     <div class="container footer-bottom">© ${new Date().getFullYear()} ${esc(CONFIG.siteName)} · Las publicaciones son responsabilidad de cada inmobiliaria.</div>`;

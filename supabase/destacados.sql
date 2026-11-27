@@ -29,12 +29,15 @@ create table if not exists public.settings (key text primary key, value text);
 alter table public.settings enable row level security;
 drop policy if exists settings_read on public.settings;
 drop policy if exists settings_admin on public.settings;
-create policy settings_read on public.settings for select using (true);
+-- Solo los leen inmobiliarias registradas y el administrador (incluye tu WhatsApp).
+create policy settings_read on public.settings for select to authenticated
+  using (private.is_admin() or exists (select 1 from public.agencies a where a.owner = auth.uid()));
 create policy settings_admin on public.settings for all to authenticated
   using (private.is_admin()) with check (private.is_admin());
 insert into public.settings (key, value) values
   ('pago_instrucciones', 'Te vamos a escribir por WhatsApp con los datos para el pago. Cuando se acredite, el destacado se activa.')
 on conflict (key) do nothing;
+-- Tu WhatsApp: cargalo desde admin.html → Precios y pago → Tu WhatsApp.
 
 -- Pedidos
 create table if not exists public.feature_requests (

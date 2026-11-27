@@ -497,7 +497,11 @@ export async function adminDeletePlan(id) {
 }
 
 export async function getSetting(key) {
-  if (DEMO) return (demoState().settings || {})[key] ?? 'Te vamos a escribir por WhatsApp con los datos para el pago. Cuando se acredite, el destacado se activa.';
+  if (DEMO) {
+    const v = (demoState().settings || {})[key];
+    if (v !== undefined) return v;
+    return key === 'pago_instrucciones' ? 'Te vamos a escribir por WhatsApp con los datos para el pago. Cuando se acredite, el destacado se activa.' : '';
+  }
   const c = await sb();
   const row = check(await c.from('settings').select('value').eq('key', key).maybeSingle());
   return row?.value ?? '';

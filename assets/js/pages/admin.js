@@ -213,7 +213,7 @@ async function renderFeatured() {
 // ---------------------------------------------------------------------
 async function renderPrices() {
   $('#tab').innerHTML = '<div class="spinner"></div>';
-  const [plans, pay] = await Promise.all([listPlans(true), getSetting('pago_instrucciones')]);
+  const [plans, pay, wa] = await Promise.all([listPlans(true), getSetting('pago_instrucciones'), getSetting('contacto_whatsapp')]);
   $('#tab').innerHTML = `
     <div class="panel">
       <h2>Precios de los destacados</h2>
@@ -235,6 +235,12 @@ async function renderPrices() {
       <p class="muted">Este texto lo ve la inmobiliaria cuando pide un destacado. Poné tu alias o CBU, link de Mercado Pago o lo que prefieras.</p>
       <textarea id="pay" maxlength="1000">${esc(pay || '')}</textarea>
       <button class="btn" id="save-pay" type="button" style="margin-top:10px">Guardar</button>
+    </div>
+    <div class="panel">
+      <h2>Tu WhatsApp</h2>
+      <p class="muted">Solo lo ven las inmobiliarias registradas (para avisarte de un pago o pedirte la aprobación). No aparece en la parte pública del portal.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><input id="wa" inputmode="tel" style="max-width:260px" value="${esc(wa ? String(wa).replace(/^549/, '') : '')}" placeholder="223 555-1234">
+      <button class="btn" id="save-wa" type="button">Guardar</button></div>
     </div>`;
 
   $('#add-plan').addEventListener('click', async () => {
@@ -258,6 +264,12 @@ async function renderPrices() {
     if (!confirm('¿Borrar este plan?')) return;
     try { await adminDeletePlan(Number(b.closest('.plan-row').dataset.id)); renderPrices(); } catch (e) { toast(e.message, 'err'); }
   }));
+  $('#save-wa').addEventListener('click', async () => {
+    let n = $('#wa').value.replace(/\D/g, '').replace(/^0/, '').replace(/^54/, '').replace(/^9/, '');
+    n = n.replace(/^(\d{2,4})15/, '$1');
+    if (n.length < 8) { toast('Revisá el número', 'err'); return; }
+    try { await adminSetSetting('contacto_whatsapp', `549${n}`); toast('WhatsApp guardado'); } catch (e) { toast(e.message, 'err'); }
+  });
   $('#save-pay').addEventListener('click', async () => {
     try { await adminSetSetting('pago_instrucciones', $('#pay').value.trim()); toast('Guardado'); } catch (e) { toast(e.message, 'err'); }
   });

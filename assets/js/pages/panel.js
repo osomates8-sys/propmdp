@@ -226,7 +226,9 @@ async function renderDashboard(agency) {
   if (!agency.approved && invCode()) {
     if (await redeemInvitation(invCode()).catch(() => false)) { clearInv(); agency = await getMyAgency(); }
   }
-  const [props, requests] = await Promise.all([listMyProperties(), listMyFeatureRequests().catch(() => [])]);
+  const [props, requests, adminWa] = await Promise.all([
+    listMyProperties(), listMyFeatureRequests().catch(() => []), getSetting('contacto_whatsapp').catch(() => ''),
+  ]);
   const pending = {};
   requests.filter((r) => r.status === 'pendiente').forEach((r) => { pending[r.property_id] = r; });
   const featCell = (p) => {
@@ -251,7 +253,7 @@ async function renderDashboard(agency) {
         <a class="btn btn-accent" href="#nueva">+ Publicar propiedad</a>
       </div>
     </div>
-    ${agency.approved ? '' : `<div class="notice notice-warn"><b>Tu inmobiliaria está pendiente de aprobación.</b> Ya podés cargar tus propiedades; se van a ver en el portal apenas te aprobemos.${CONFIG.contactWhatsapp ? ` Si querés acelerar, <a href="https://wa.me/${esc(CONFIG.contactWhatsapp)}" target="_blank" rel="noopener">escribinos</a>.` : ''}</div>`}
+    ${agency.approved ? '' : `<div class="notice notice-warn"><b>Tu inmobiliaria está pendiente de aprobación.</b> Ya podés cargar tus propiedades; se van a ver en el portal apenas te aprobemos.${adminWa ? ` Si querés acelerar, <a href="${waLink(adminWa, `Hola! Soy ${agency.name} y me registré en el portal.`)}" target="_blank" rel="noopener">escribinos por WhatsApp</a>.` : ''}</div>`}
     ${props.length ? '<div class="notice" style="background:var(--sky);border:1px solid #ffd3c6">⭐ <b>Destacá tus avisos</b> para que aparezcan en la portada y primero en las búsquedas. Tocá “Destacar” en la propiedad que quieras.</div>' : ''}
     <div class="stats">
       <div class="stat"><b>${count('activa')}</b><span>Activas</span></div>
@@ -317,7 +319,9 @@ async function renderDashboard(agency) {
 // Pedir destacado
 // ---------------------------------------------------------------------
 async function openFeatureModal(agency, p) {
-  const [plans, payInfo] = await Promise.all([listPlans(), getSetting('pago_instrucciones').catch(() => '')]);
+  const [plans, payInfo, adminWa] = await Promise.all([
+    listPlans(), getSetting('pago_instrucciones').catch(() => ''), getSetting('contacto_whatsapp').catch(() => ''),
+  ]);
   if (!plans.length) { toast('Por ahora no hay planes de destacado disponibles.', 'err'); return; }
   const { el, close } = modal(`
     <h2>Destacar propiedad</h2>
@@ -344,7 +348,7 @@ async function openFeatureModal(agency, p) {
       const msg = `Hola! Soy ${agency.name}. Pedí destacar la propiedad "${p.title}" (código ${p.id}) por ${plan.days} días ($ ${fmtNum(plan.price)}). ¿Cómo hago el pago?`;
       el.innerHTML = `<h2>¡Pedido enviado!</h2>
         <p>Cuando se confirme el pago, tu propiedad pasa a estar destacada por ${plan.days} días.</p>
-        ${CONFIG.contactWhatsapp ? `<a class="btn btn-wa btn-block" href="${waLink(CONFIG.contactWhatsapp, msg)}" target="_blank" rel="noopener">${icon('wa')} Avisar por WhatsApp</a>` : ''}
+        ${adminWa ? `<a class="btn btn-wa btn-block" href="${waLink(adminWa, msg)}" target="_blank" rel="noopener">${icon('wa')} Avisar por WhatsApp</a>` : ''}
         <button class="btn btn-ghost btn-block" type="button" id="ok" style="margin-top:8px">Listo</button>`;
       el.querySelector('#ok').addEventListener('click', () => { close(); route(); });
     } catch (err) {
