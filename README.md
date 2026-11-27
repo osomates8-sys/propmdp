@@ -1,6 +1,6 @@
-# La Feliz Propiedades
+# Inmobiliarias MDP
 
-Portal inmobiliario de Mar del Plata donde **cada inmobiliaria publica y administra sus propias propiedades**, y la gente busca casas, departamentos, PH, locales y terrenos en venta, alquiler y alquiler temporario.
+Portal de **todas las inmobiliarias de Mar del Plata**, donde **cada inmobiliaria publica y administra sus propias propiedades**, y la gente busca casas, departamentos, PH, locales y terrenos en venta, alquiler y alquiler temporario.
 
 Es un sitio estático (HTML + JavaScript, sin compilar) que usa **Supabase** como base de datos, para los usuarios y para las fotos. Se puede publicar gratis en **GitHub Pages** o **Vercel**.
 

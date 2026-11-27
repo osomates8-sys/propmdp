@@ -27,16 +27,9 @@ export function timeAgo(iso) {
 }
 
 // Imagen de reemplazo cuando la propiedad no tiene fotos.
-const PALETTE = {
-  departamento: ['#1e5aa8', '#59a8e8'], casa: ['#1f7a5c', '#6cc7a1'], ph: ['#7b4fb8', '#c19ae8'],
-  duplex: ['#a8551e', '#f0a868'], local: ['#b8325a', '#ef8fae'], oficina: ['#3d4c66', '#93a6c8'],
-  terreno: ['#6b7a1f', '#c7d36c'], cochera: ['#4a4a4a', '#a8a8a8'], galpon: ['#5c4630', '#c2a07c'],
-  quinta: ['#2b6b2b', '#8fd18f'], fondo: ['#8a3b8a', '#dc9adc'],
-};
 export function placeholder(type = 'departamento') {
-  const [a, b] = PALETTE[type] || PALETTE.departamento;
   const label = TIPOS[type] || 'Propiedad';
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="400" height="300" fill="url(#g)"/><path d="M0 240 Q100 215 200 240 T400 240 V300 H0Z" fill="#fff" opacity=".18"/><path d="M0 262 Q100 240 200 262 T400 262 V300 H0Z" fill="#fff" opacity=".18"/><g fill="none" stroke="#fff" stroke-width="7" stroke-linejoin="round" opacity=".9"><path d="M150 170 L200 125 L250 170"/><path d="M162 160 V205 H238 V160"/><path d="M190 205 V180 H210 V205"/></g><text x="200" y="236" text-anchor="middle" font-family="system-ui,sans-serif" font-size="20" font-weight="600" fill="#fff" opacity=".85">${label}</text></svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect width="400" height="300" fill="#f1efea"/><path d="M170 226 H230" stroke="#ff4f2e" stroke-width="5" stroke-linecap="round"/><g fill="none" stroke="#15171a" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"><path d="M140 168 L200 118 L260 168"/><path d="M154 156 V212 H246 V156"/><path d="M188 212 V182 H212 V212"/></g><text x="200" y="258" text-anchor="middle" font-family="system-ui,sans-serif" font-size="17" font-weight="600" fill="#6b6f76">${label}</text></svg>`;
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 export const photoOf = (p, i = 0) => (p.photos && p.photos[i]) || placeholder(p.type);
@@ -65,6 +58,7 @@ const ICONS = {
   grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
   filter: '<path d="M3 5h18M6 12h12M10 19h4"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
+  home: '<path d="M4 11l8-7 8 7"/><path d="M6 10v10h12V10"/><path d="M10 20v-5h4v5"/>',
   wave: '<path d="M2 12c2.5-3 5-3 7.5 0s5 3 7.5 0 3.5-2 5-1"/><path d="M2 17c2.5-3 5-3 7.5 0s5 3 7.5 0 3.5-2 5-1"/>',
 };
 export const icon = (name, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
@@ -117,10 +111,17 @@ const NAV = [
   ['inmobiliarias', 'inmobiliarias.html', 'Inmobiliarias'],
 ];
 
+// "Inmobiliarias MDP" → la última palabra va en coral
+function logoText() {
+  const parts = CONFIG.siteName.split(' ');
+  const last = parts.pop();
+  return `${esc(parts.join(' '))} <b>${esc(last)}</b>`;
+}
+
 export function logo() {
   return `<a class="logo" href="index.html" aria-label="${esc(CONFIG.siteName)} — inicio">
-    <span class="logo-mark">${icon('wave')}</span>
-    <span class="logo-text">${esc(CONFIG.siteName)}</span>
+    <span class="logo-mark">${icon('home')}</span>
+    <span class="logo-text">${logoText()}</span>
   </a>`;
 }
 

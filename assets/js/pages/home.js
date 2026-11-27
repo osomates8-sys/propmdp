@@ -14,8 +14,8 @@ const PRECIOS = {
 $('#app').innerHTML = `
 <section class="hero">
   <div class="container">
-    <h1>Tu próximo hogar en <span style="color:#ffd166">La Feliz</span></h1>
-    <p class="lead">${esc(CONFIG.tagline)}. Departamentos, casas, PH y locales en venta y alquiler.</p>
+    <h1>Todas las propiedades de Mar del Plata, <em>en un solo lugar.</em></h1>
+    <p class="lead">Departamentos, casas, PH, locales y terrenos de las inmobiliarias de la ciudad. En venta, alquiler y temporada.</p>
     <form class="searchbox" id="hero-search" role="search">
       <div class="op-tabs" role="group" aria-label="Operación">
         <button type="button" data-op="venta" aria-pressed="true">Comprar</button>
