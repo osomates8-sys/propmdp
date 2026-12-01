@@ -5,7 +5,7 @@ import { OPERACIONES, TIPOS, BARRIOS, ESTADOS, AMENITIES, PERIODOS, MDP_CENTER, 
 import {
   DEMO, currentUser, signIn, signUp, signOut, resetPassword, getMyAgency, saveMyAgency,
   listMyProperties, getMyProperty, saveProperty, setPropertyStatus, deleteProperty, uploadPhoto,
-  checkInvitation, redeemInvitation, isAdmin,
+  checkInvitation, redeemInvitation, isAdmin, updatePassword,
   isFeatured, listPlans, getSetting, requestFeature, cancelFeatureRequest, listMyFeatureRequests,
   listMyDevelopments, saveDevelopment, deleteDevelopment, listSearchRequests, listGatedCommunities,
 } from '../data.js';
@@ -28,21 +28,33 @@ const invCode = () => { try { return localStorage.getItem(INV_KEY) || invMem; } 
 const rememberInv = (code) => { invMem = code; try { localStorage.setItem(INV_KEY, code); } catch { /* nada */ } };
 const clearInv = () => { invMem = null; try { localStorage.removeItem(INV_KEY); } catch { /* nada */ } };
 
+// El link del mail "me olvidé la contraseña" llega con #...type=recovery.
+// Hay que leerlo antes de que Supabase limpie la dirección.
+let isRecovery = /type=recovery/.test(location.hash);
+
 const goHome = () => { if (location.hash) location.hash = ''; else route(); };
 const btnBusy = (b, busy, txt) => { b.disabled = busy; if (txt) b.textContent = txt; };
 
+let routing = false; let routeAgain = false;
 route();
 window.addEventListener('hashchange', route);
 
 async function route() {
+  if (routing) { routeAgain = true; return; }
+  routing = true;
   try { await routeInner(); } catch (err) {
     console.error(err);
     app.innerHTML = `<div class="container section"><div class="empty"><h2>Algo salió mal</h2><p class="muted">${esc(err.message || 'Error inesperado')}</p><button class="btn" onclick="location.reload()">Reintentar</button></div></div>`;
+  } finally {
+    routing = false;
+    // Si cambió la sección mientras cargaba, se dibuja la última que se pidió.
+    if (routeAgain) { routeAgain = false; route(); }
   }
 }
 
 async function routeInner() {
   const user = await currentUser().catch(() => null);
+  if (isRecovery && user) return renderNewPassword();
   if (!user) return renderAuth();
   // Si se registró con invitación, el código quedó guardado en su cuenta.
   const metaInv = user.user_metadata?.invitacion;
@@ -819,4 +831,34 @@ function timeAgoShort(iso) {
   if (h < 24) return `Hace ${h} h`;
   const d = Math.floor(h / 24);
   return d === 1 ? 'Ayer' : `Hace ${d} días`;
+}
+
+// ---------------------------------------------------------------------
+// Elegir contraseña nueva (después del mail de recuperación)
+// ---------------------------------------------------------------------
+function renderNewPassword() {
+  app.innerHTML = `
+  <div class="container"><div class="auth-box"><div class="panel">
+    <h1 style="font-size:1.4rem">Elegí tu contraseña nueva</h1>
+    <form id="np" novalidate>
+      <div class="field"><label for="np1">Contraseña nueva</label><input id="np1" type="password" autocomplete="new-password" minlength="6"></div>
+      <div class="field"><label for="np2">Repetila</label><input id="np2" type="password" autocomplete="new-password" minlength="6"></div>
+      <div id="np-msg"></div>
+      <button class="btn btn-block" id="np-btn" type="submit">Guardar contraseña</button>
+    </form>
+  </div></div></div>`;
+  $('#np').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const a = $('#np1').value; const b = $('#np2').value;
+    const err = (m) => { $('#np-msg').innerHTML = `<div class="notice notice-err">${m}</div>`; };
+    if (a.length < 6) return err('Tiene que tener al menos 6 caracteres.');
+    if (a !== b) return err('Las dos contraseñas no coinciden.');
+    const btn = $('#np-btn'); btnBusy(btn, true, 'Guardando…');
+    try {
+      await updatePassword(a);
+      isRecovery = false;
+      toast('Contraseña actualizada');
+      goHome();
+    } catch (ex) { err(esc(ex.message)); btnBusy(btn, false, 'Guardar contraseña'); }
+  });
 }

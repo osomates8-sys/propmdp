@@ -365,3 +365,17 @@ details.more[open] > summary::before { content: "− "; }
 .panel-tabs a.active { background: var(--ink); color: #fff; border-color: var(--ink); }
 .main-nav a:not(.btn) { padding: .5em .6em; }
 @media (max-width: 1100px) and (min-width: 861px) { .main-nav a:not(.btn) { font-size: .92rem; padding: .45em .45em; } }
+
+/* ---------- Ajustes de celular (QA) ---------- */
+.search-layout { grid-template-columns: 290px minmax(0, 1fr); }
+.results-tools { flex-wrap: wrap; }
+.grid { grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); }
+@media (max-width: 920px) {
+  .search-layout { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 520px) {
+  .results-bar { align-items: stretch; }
+  .results-tools { width: 100%; }
+  .results-tools select { flex: 1; min-width: 0; }
+  .view-toggle button span { display: none; }
+}

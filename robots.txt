@@ -1,0 +1,4 @@
+User-agent: *
+Disallow: /panel.html
+Disallow: /admin.html
+Sitemap: https://osomates8-sys.github.io/propmdp/sitemap.xml

@@ -233,6 +233,13 @@ export async function resetPassword(email) {
   if (error) throw new Error(traducirError(error.message));
 }
 
+export async function updatePassword(password) {
+  if (DEMO) return;
+  const c = await sb();
+  const { error } = await c.auth.updateUser({ password });
+  if (error) throw new Error(traducirError(error.message));
+}
+
 export async function signOut() {
   if (DEMO) { const s = demoState(); s.user = null; demoSave(s); return; }
   const c = await sb();
@@ -321,7 +328,10 @@ export async function saveProperty(p) {
   const c = await sb();
   if (row.id) {
     const id = row.id; delete row.id; delete row.agency_id;
-    return check(await c.from('properties').update(row).eq('id', id).select().single());
+    const before = check(await c.from('properties').select('photos').eq('id', id).maybeSingle());
+    const saved = check(await c.from('properties').update(row).eq('id', id).select().single());
+    removeUnusedPhotos((before?.photos || []).filter((u) => !(row.photos || []).includes(u)));
+    return saved;
   }
   delete row.id;
   return check(await c.from('properties').insert({ ...row, agency_id: ag.id }).select().single());
@@ -343,7 +353,32 @@ export async function deleteProperty(id) {
     const s = demoState(); s.props = s.props.filter((x) => x.id !== id); demoSave(s); return;
   }
   const c = await sb();
+  const before = check(await c.from('properties').select('photos').eq('id', id).maybeSingle());
   check(await c.from('properties').delete().eq('id', id));
+  removeUnusedPhotos(before?.photos);
+}
+
+/**
+ * Borra del almacenamiento las fotos que ya no usa ningún aviso ni emprendimiento
+ * (una propiedad duplicada comparte fotos con la original, por eso se revisa antes).
+ * No es crítico: si falla, solo queda una foto sin usar.
+ */
+async function removeUnusedPhotos(urls) {
+  if (DEMO || !urls?.length) return;
+  try {
+    const c = await sb();
+    const marker = '/object/public/fotos/';
+    const unused = [];
+    for (const url of new Set(urls)) {
+      if (!url.includes(marker)) continue;
+      const [p1, d1] = await Promise.all([
+        c.from('properties').select('id', { count: 'exact', head: true }).contains('photos', [url]),
+        c.from('developments').select('id', { count: 'exact', head: true }).contains('photos', [url]),
+      ]);
+      if (!p1.error && !d1.error && !p1.count && !d1.count) unused.push(url.split(marker)[1]);
+    }
+    if (unused.length) await c.storage.from('fotos').remove(unused);
+  } catch { /* no crítico */ }
 }
 
 /** Achica la foto en el navegador (máx. 1600 px, WebP) antes de subirla. */
@@ -649,7 +684,13 @@ export async function saveDevelopment(d) {
     demoSave(s); return row;
   }
   const c = await sb();
-  if (row.id) { const id = row.id; delete row.id; delete row.agency_id; return check(await c.from('developments').update(row).eq('id', id).select().single()); }
+  if (row.id) {
+    const id = row.id; delete row.id; delete row.agency_id;
+    const before = check(await c.from('developments').select('photos').eq('id', id).maybeSingle());
+    const saved = check(await c.from('developments').update(row).eq('id', id).select().single());
+    removeUnusedPhotos((before?.photos || []).filter((u) => !(row.photos || []).includes(u)));
+    return saved;
+  }
   delete row.id;
   return check(await c.from('developments').insert({ ...row, agency_id: ag.id }).select().single());
 }
@@ -657,7 +698,9 @@ export async function saveDevelopment(d) {
 export async function deleteDevelopment(id) {
   if (DEMO) { const s = demoState(); s.devs = (s.devs || []).filter((x) => x.id !== id); demoSave(s); return; }
   const c = await sb();
+  const before = check(await c.from('developments').select('photos').eq('id', id).maybeSingle());
   check(await c.from('developments').delete().eq('id', id));
+  removeUnusedPhotos(before?.photos);
 }
 
 // ---------------------------------------------------------------------

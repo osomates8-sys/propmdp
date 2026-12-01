@@ -37,11 +37,23 @@ if (!user || !(await isAdmin().catch(() => false))) {
     <div id="tab"></div>
   </div>`;
   const tabs = { dest: renderFeatured, inv: renderInvites, ags: renderAgencies, props: renderProps, precios: renderPrices, busq: renderSearches };
+  let wanted = 'dest'; let running = false;
+  const show = async (name) => {
+    wanted = name;
+    if (running) return;
+    running = true;
+    // Si mientras cargaba se tocó otra pestaña, se vuelve a dibujar la última.
+    for (let cur = wanted; ; cur = wanted) {
+      try { await tabs[cur](); } catch (e) { toast(e.message, 'err'); }
+      if (wanted === cur) break;
+    }
+    running = false;
+  };
   $$('[role=tab]').forEach((t) => t.addEventListener('click', () => {
     $$('[role=tab]').forEach((x) => x.setAttribute('aria-selected', String(x === t)));
-    tabs[t.dataset.t]();
+    show(t.dataset.t);
   }));
-  renderFeatured();
+  show('dest');
 }
 
 const panelUrl = () => new URL('panel.html', location.href).href;
@@ -92,7 +104,7 @@ async function renderInvites() {
       $('#inv-form').reset(); toast('Invitación creada'); paint();
     } catch (err) { toast(err.message, 'err'); }
   });
-  paint().catch((e) => toast(e.message, 'err'));
+  await paint().catch((e) => toast(e.message, 'err'));
 }
 
 async function renderAgencies() {
