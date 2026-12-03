@@ -30,6 +30,15 @@ Solo son obligatorios operación, tipo y barrio. El título se arma solo, los do
 ### Destacados pagos
 Publicar es gratis. Si una inmobiliaria quiere más visibilidad, toca **Destacar** en su panel y elige un plan (por ejemplo 7, 15 o 30 días). El pedido te llega a `admin.html → Destacados`: le cobrás (botón de WhatsApp con el mensaje listo) y, cuando paga, tocás **Aprobar**. El aviso aparece en la portada y primero en las búsquedas con la etiqueta ⭐ Destacada, y **vence solo** al terminar el plan. Los precios y el texto de “cómo se paga” se editan en `admin.html → Precios y pago`.
 
+### Para clientes
+- **Favoritos** (♥) sin registrarse, en `favoritos.html`, con botón para mandar la lista por WhatsApp.
+- **Alertas por mail**: en el buscador, "Avisame cuando entre algo así". Salen todos los días a las 9 (función `alertas`). Se activan al configurar Resend: ver `supabase/MAILS.md`.
+- **Vista previa al compartir**: cada propiedad tiene un link `p/ID.html` (y cada emprendimiento `e/ID.html`) que en WhatsApp, Instagram y Facebook muestra foto, precio y título. Las genera GitHub Actions cada 30 minutos (`.github/workflows/compartir.yml`).
+
+### Para inmobiliarias
+- **Estadística de consultas**: visitas y clics en WhatsApp, teléfono, mail y compartir de cada aviso (últimos 30 días).
+- **Importar** (`panel.html#importar`): desde el link de la propiedad en su web (lee los datos y copia las fotos), desde **Tokko Broker** con su clave de API (se actualiza sola cada noche) o desde una **planilla CSV**.
+
 ### Seguridad
 La base de datos tiene reglas por fila (RLS): cada inmobiliaria solo puede tocar sus propias propiedades y fotos, no puede aprobarse ni destacarse sola, y el público solo ve avisos activos o reservados de inmobiliarias aprobadas.
 
@@ -39,7 +48,7 @@ Mientras `assets/js/config.js` no tenga los datos de Supabase, el sitio funciona
 ## Puesta en marcha
 
 1. **Crear el proyecto en Supabase** (plan gratis) en https://supabase.com.
-2. **Crear las tablas:** en *SQL Editor* pegá todo `supabase/schema.sql` y tocá *Run*. Después hacé lo mismo con `supabase/destacados.sql` y `supabase/secciones.sql`.
+2. **Crear las tablas:** en *SQL Editor* pegá todo `supabase/schema.sql` y tocá *Run*. Después hacé lo mismo con `supabase/destacados.sql` `supabase/secciones.sql` y `supabase/extras.sql` (y desplegá las funciones de `supabase/functions/`).
 3. **Conectar el sitio:** en *Project Settings → API* copiá la *Project URL* y la *anon public key* en `assets/js/config.js` (`supabaseUrl` y `supabaseAnonKey`). Completá también `contactWhatsapp` y `contactEmail`.
 4. **Configurar el mail de registro:** en *Authentication → URL Configuration* poné la dirección del sitio publicado como *Site URL*.
 5. **Hacerte administrador:** registrate en `panel.html` y después corré en el SQL Editor:
