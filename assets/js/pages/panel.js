@@ -435,15 +435,19 @@ function photoUploader(container, initial, onBusy) {
     if (!files.length) return;
     uploading += files.length; onBusy?.(true); paint();
     // De a 3 en paralelo: más rápido sin saturar el celular
-    const queue = [...files];
+    // Se guardan en el mismo orden en que se eligieron, aunque terminen de subir desordenadas.
+    const queue = files.map((f, i) => [f, i]);
+    const done = new Array(files.length);
     const worker = async () => {
       while (queue.length) {
-        const f = queue.shift();
-        try { photos.push(await uploadPhoto(f)); } catch (e) { toast(`No se pudo subir ${f.name}: ${e.message}`, 'err'); }
+        const [f, i] = queue.shift();
+        try { done[i] = await uploadPhoto(f); } catch (e) { toast(`No se pudo subir ${f.name}: ${e.message}`, 'err'); }
         uploading--; paint();
       }
     };
     await Promise.all([worker(), worker(), worker()]);
+    photos.push(...done.filter(Boolean));
+    paint();
     onBusy?.(false);
   }
   input.addEventListener('change', () => { add(input.files); input.value = ''; });

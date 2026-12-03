@@ -172,7 +172,7 @@ window.addEventListener('popstate', () => { state = readState(); paintControls()
 
 // ---- resultados ---------------------------------------------------------
 function titleFor(s, total) {
-  const what = s.tipo ? TIPOS_PLURAL[s.tipo] : 'propiedades';
+  const what = total === 1 ? (s.tipo ? TIPOS[s.tipo].toLowerCase() : 'propiedad') : s.tipo ? TIPOS_PLURAL[s.tipo] : 'propiedades';
   const opTxt = { venta: 'en venta', alquiler: 'en alquiler', temporario: 'en alquiler temporario' }[s.op] || '';
   const t = `${fmtNum(total)} ${what} ${opTxt} en ${s.barrio || 'Mar del Plata'}`.replace(/\s+/g, ' ');
   return t.charAt(0).toUpperCase() + t.slice(1);
