@@ -1,8 +1,8 @@
 import { OPERACIONES, TIPOS } from '../catalog.js';
-import { getProperty, getSimilar, addView } from '../data.js';
+import { getProperty, getSimilar, addView, trackEvent } from '../data.js';
 import {
   $, $$, esc, card, mountLayout, icon, fmtNum, fmtPrice, fmtPeriod, photoOf, waLink, timeAgo,
-  setMeta, loadLeaflet, baseMap, toast, lightbox,
+  setMeta, loadLeaflet, baseMap, toast, lightbox, favButton, shareUrl,
 } from '../ui.js';
 
 const id = new URLSearchParams(location.search).get('id');
@@ -44,7 +44,7 @@ function render(p) {
     ['Vista al mar', p.sea_view ? 'Sí' : null],
   ].filter(([, v]) => v != null && v !== '' && v !== 0);
 
-  const url = location.href.split('#')[0];
+  const url = shareUrl(p.id);
   const msg = `Hola ${a.name || ''}! Vi esta propiedad en el portal y quiero más información:\n${p.title} (${fmtPrice(p)})\n${url}`;
   const wa = a.whatsapp ? waLink(a.whatsapp, msg) : null;
   const galleryCls = photos.length === 1 ? 'one' : photos.length === 2 ? 'two' : '';
@@ -76,6 +76,7 @@ function render(p) {
             <span>Código: ${esc(p.id)}</span>
             ${p.views ? `<span>${icon('eye')} ${fmtNum(p.views)} visitas</span>` : ''}
             <button class="btn btn-ghost btn-sm" id="share" type="button">${icon('share')} Compartir</button>
+            ${favButton(p.id, true)}
           </div>
         </div>
 
@@ -114,7 +115,16 @@ function render(p) {
   // Galería con visor
   $$('.gallery [data-i]').forEach((b) => b.addEventListener('click', () => lightbox(photos, Number(b.dataset.i))));
 
+  // Estadística de consultas: cada clic en WhatsApp, teléfono o mail se registra
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest('a[href]');
+    if (!a) return;
+    if (a.href.startsWith('https://wa.me/') && a.closest('.contact-card, .mobile-cta')) trackEvent(p.id, 'whatsapp');
+    else if (a.href.startsWith('tel:')) trackEvent(p.id, 'phone');
+    else if (a.href.startsWith('mailto:')) trackEvent(p.id, 'email');
+  });
   $('#share').addEventListener('click', async () => {
+    trackEvent(p.id, 'share');
     const data = { title: p.title, text: `${p.title} — ${fmtPrice(p)}`, url };
     if (navigator.share) { try { await navigator.share(data); } catch { /* cancelado */ } return; }
     try { await navigator.clipboard.writeText(url); toast('Link copiado'); } catch { prompt('Copiá el link:', url); }

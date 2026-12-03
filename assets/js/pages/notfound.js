@@ -1,5 +1,9 @@
 import { $, mountLayout, setMeta } from '../ui.js';
 
+// Links para compartir de publicaciones recién cargadas (todavía sin su página de vista previa)
+const m = location.pathname.match(/\/(p|e)\/(\d+)(\.html)?\/?$/);
+if (m) location.replace(`${m[1] === 'p' ? 'propiedad' : 'emprendimiento'}.html?id=${m[2]}`);
+
 mountLayout();
 setMeta('Página no encontrada');
 $('#app').innerHTML = `<div class="container section"><div class="empty">

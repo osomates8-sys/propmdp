@@ -2,7 +2,7 @@
 import { ETAPAS } from '../catalog.js';
 import { getDevelopment, getDevelopmentUnits, addDevelopmentView } from '../data.js';
 import {
-  $, $$, esc, card, mountLayout, icon, fmtNum, placeholder, waLink, setMeta, loadLeaflet, baseMap, toast, lightbox,
+  $, $$, esc, card, mountLayout, icon, fmtNum, placeholder, waLink, setMeta, loadLeaflet, baseMap, toast, lightbox, shareUrl,
 } from '../ui.js';
 
 mountLayout('emprendimientos');
@@ -21,7 +21,7 @@ function render(d) {
   const a = d.agency || {};
   const photos = d.photos?.length ? d.photos : [placeholder('departamento')];
   const from = d.price_from ? `Desde ${d.currency === 'USD' ? 'US$' : '$'} ${fmtNum(d.price_from)}` : 'Consultar precios';
-  const url = location.href.split('#')[0];
+  const url = shareUrl(d.id, 'e');
   const msg = `Hola ${a.name || ''}! Vi el emprendimiento "${d.name}" en Inmobiliarias MDP y quiero más información.\n${url}`;
   const wa = a.whatsapp ? waLink(a.whatsapp, msg) : null;
   const galleryCls = photos.length === 1 ? 'one' : photos.length === 2 ? 'two' : '';

@@ -40,6 +40,8 @@ export function waLink(number, text) {
 }
 
 export function propUrl(p) { return `propiedad.html?id=${encodeURIComponent(p.id)}`; }
+/** Link para compartir: muestra foto, precio y título en WhatsApp, Instagram y Facebook. */
+export const shareUrl = (id, kind = 'p') => new URL(`${kind}/${encodeURIComponent(id)}.html`, location.href).href;
 
 // Íconos (trazo, 24x24)
 const ICONS = {
@@ -50,6 +52,7 @@ const ICONS = {
   auto: '<path d="M5 17h14M6 17l1.5-6h9L18 17M4 17v3M20 17v3"/><circle cx="8" cy="14.5" r=".5"/><circle cx="16" cy="14.5" r=".5"/>',
   pin: '<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>',
   wa: '<path d="M3.5 20.5l1.3-4A8.5 8.5 0 1 1 8 19.3z"/><path d="M9 8.5c0 3.5 3 6.5 6.5 6.5l1-1.5-2-1-1 .8c-1-.4-2.4-1.8-2.8-2.8l.8-1-1-2z"/>',
+  heart: '<path d="M12 20s-7-4.4-9.3-9A5 5 0 0 1 12 6a5 5 0 0 1 9.3 5C19 15.6 12 20 12 20z"/>',
   star: '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
   share: '<circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4"/>',
@@ -86,6 +89,7 @@ export function card(p) {
       <img src="${esc(photoOf(p))}" alt="${esc(p.title)}" loading="lazy" decoding="async">
       <div class="card-badges">${badges.join('')}</div>
       ${p.photos?.length > 1 ? `<span class="card-count">${p.photos.length} fotos</span>` : ''}
+      ${favButton(p.id)}
     </div>
     <div class="card-body">
       <div class="card-price">${esc(fmtPrice(p))}${period ? ` <small>${esc(period)}</small>` : ''}</div>
@@ -114,6 +118,7 @@ const NAV = [
   ['inmobiliarias', 'inmobiliarias.html', 'Inmobiliarias'],
 ];
 
+
 // "Inmobiliarias MDP" → la última palabra va en coral
 function logoText() {
   const parts = CONFIG.siteName.split(' ');
@@ -137,10 +142,19 @@ export function mountLayout(active = '') {
       <button class="nav-toggle" aria-label="Abrir menú" aria-expanded="false"><span></span><span></span><span></span></button>
       <nav class="main-nav">
         ${NAV.map(([k, href, label]) => `<a href="${href}" class="${k === active ? 'active' : ''}">${label}</a>`).join('')}
+        <a href="favoritos.html" class="nav-fav ${active === 'favoritos' ? 'active' : ''}" aria-label="Mis favoritos">${icon('heart')}<span class="fav-count" ${getFavs().length ? '' : 'hidden'}>${getFavs().length}</span><span class="nav-fav-label">Favoritos</span></a>
         <a href="panel.html" class="btn btn-sm btn-accent">Publicá tus propiedades</a>
       </nav>
     </div>`;
   document.body.prepend(header);
+  // Corazones: un solo manejador para todas las tarjetas y fichas de la página
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-fav]');
+    if (!b) return;
+    e.preventDefault(); e.stopPropagation();
+    const on = toggleFav(b.dataset.fav);
+    toast(on ? 'Guardada en tus favoritos' : 'Quitada de tus favoritos');
+  }, true);
   const tgl = $('.nav-toggle', header);
   tgl.addEventListener('click', () => {
     const open = header.classList.toggle('open');
@@ -309,4 +323,27 @@ export function lightbox(photos, start) {
   document.body.append(el);
   show();
   $('.lb-close', el).focus();
+}
+
+// ---------------------------------------------------------------------
+// Favoritos (se guardan en el navegador de cada persona, sin registro)
+// ---------------------------------------------------------------------
+const FAV_KEY = 'lf_favoritos';
+export function getFavs() {
+  try { return JSON.parse(localStorage.getItem(FAV_KEY) || '[]').map(String); } catch { return []; }
+}
+export const isFav = (id) => getFavs().includes(String(id));
+export function toggleFav(id) {
+  const favs = getFavs(); const k = String(id);
+  const on = !favs.includes(k);
+  const next = on ? [k, ...favs] : favs.filter((x) => x !== k);
+  try { localStorage.setItem(FAV_KEY, JSON.stringify(next.slice(0, 200))); } catch { /* sin storage */ }
+  document.querySelectorAll(`[data-fav="${k}"]`).forEach((b) => { b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+  document.querySelectorAll('.fav-count').forEach((c) => { c.textContent = next.length; c.hidden = !next.length; });
+  document.dispatchEvent(new CustomEvent('favs-changed'));
+  return on;
+}
+export function favButton(id, withLabel = false) {
+  const on = isFav(id);
+  return `<span class="fav-btn ${on ? 'on' : ''} ${withLabel ? 'fav-btn-label' : ''}" role="button" tabindex="0" data-fav="${esc(id)}" aria-pressed="${on}" aria-label="Guardar en favoritos" title="Guardar en favoritos">${icon('heart')}${withLabel ? '<span>Guardar</span>' : ''}</span>`;
 }

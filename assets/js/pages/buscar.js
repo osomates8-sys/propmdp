@@ -1,9 +1,9 @@
 import { OPERACIONES, TIPOS, TIPOS_PLURAL, BARRIOS, MDP_CENTER } from '../catalog.js';
-import { searchProperties, searchMapPoints } from '../data.js';
+import { searchProperties, searchMapPoints, createAlert } from '../data.js';
 import { CONFIG } from '../config.js';
 import {
   $, $$, esc, card, skeletonCards, mountLayout, optionList, icon, fmtNum, fmtPrice,
-  setMeta, loadLeaflet, baseMap, priceMarker, photoOf, propUrl,
+  setMeta, loadLeaflet, baseMap, priceMarker, photoOf, propUrl, modal, toast,
 } from '../ui.js';
 
 // ---- estado desde la URL ------------------------------------------------
@@ -96,7 +96,8 @@ $('#app').innerHTML = `
         </div>
       </div>
     </div>
-    <div class="active-filters" id="chips"></div>
+    <div class="alert-bar"><div class="active-filters" id="chips"></div>
+      <button class="btn btn-ghost btn-sm" id="alert-btn" type="button">🔔 Avisame cuando entre algo así</button></div>
     <div id="r-list"><div class="grid">${skeletonCards(6)}</div></div>
     <div id="r-map" hidden><div id="results-map"></div></div>
     <nav class="pager" id="pager" aria-label="Páginas"></nav>
@@ -268,6 +269,36 @@ async function drawMap() {
   });
   if (pts.length) map.fitBounds(L.latLngBounds(pts.map((p) => [p.lat, p.lng])).pad(0.15), { maxZoom: 15 });
 }
+
+// Alerta por mail con los filtros actuales
+$('#alert-btn').addEventListener('click', () => {
+  const filters = {};
+  Object.entries(state).forEach(([k, v]) => { if (v && !['page', 'orden', 'vista', 'agencia'].includes(k)) filters[k] = v; });
+  if (!filters.pmin && !filters.pmax) delete filters.moneda;
+  const label = $('#r-title').textContent.replace(/^\d+[\d.]*\s+/, '').replace(/^./, (c) => c.toUpperCase());
+  const { el, close } = modal(`
+    <h2>🔔 Te avisamos por mail</h2>
+    <p class="muted" style="margin-top:0">Cuando entre una propiedad que coincida con <b>${esc(label)}</b>, te llega un mail. Te podés dar de baja cuando quieras.</p>
+    <form id="af" novalidate>
+      <div class="field"><label for="a-email">Tu mail</label><input id="a-email" type="email" autocomplete="email" maxlength="120" placeholder="nombre@mail.com"></div>
+      <div id="a-msg"></div>
+      <button class="btn btn-accent btn-block" type="submit">Crear alerta</button>
+    </form>`);
+  el.querySelector('#af').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const email = el.querySelector('#a-email').value.trim();
+    if (!/^\S+@\S+\.\S+$/.test(email)) { el.querySelector('#a-msg').innerHTML = '<div class="notice notice-err">Revisá el mail.</div>'; return; }
+    const b = el.querySelector('button[type=submit]'); b.disabled = true; b.textContent = 'Guardando…';
+    try {
+      await createAlert(email, filters, label);
+      el.innerHTML = `<h2>¡Listo!</h2><p>Te vamos a avisar a <b>${esc(email)}</b> cuando entren propiedades nuevas para esta búsqueda.</p><button class="btn btn-block" type="button" id="a-ok">Seguir buscando</button>`;
+      el.querySelector('#a-ok').addEventListener('click', close);
+    } catch (err) {
+      el.querySelector('#a-msg').innerHTML = `<div class="notice notice-err">${esc(err.message)}</div>`;
+      b.disabled = false; b.textContent = 'Crear alerta';
+    }
+  });
+});
 
 paintControls();
 run();

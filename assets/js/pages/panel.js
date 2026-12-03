@@ -6,12 +6,13 @@ import {
   DEMO, currentUser, signIn, signUp, signOut, resetPassword, getMyAgency, saveMyAgency,
   listMyProperties, getMyProperty, saveProperty, setPropertyStatus, deleteProperty, uploadPhoto,
   checkInvitation, redeemInvitation, isAdmin, updatePassword,
-  isFeatured, listPlans, getSetting, requestFeature, cancelFeatureRequest, listMyFeatureRequests,
+  isFeatured, listPlans, getSetting, requestFeature, cancelFeatureRequest, listMyFeatureRequests, getStats,
   listMyDevelopments, saveDevelopment, deleteDevelopment, listSearchRequests, listGatedCommunities,
+  importFromLink, connectTokko, disconnectTokko, getMyIntegration,
 } from '../data.js';
 import {
   $, $$, esc, mountLayout, optionList, icon, fmtNum, fmtPrice, photoOf, toast, setMeta,
-  loadLeaflet, baseMap, propUrl, modal, fmtDate, waLink,
+  loadLeaflet, baseMap, propUrl, modal, fmtDate, waLink, shareUrl,
 } from '../ui.js';
 
 mountLayout();
@@ -72,6 +73,7 @@ async function routeInner() {
   }
   if (h.startsWith('#editar-')) return renderPropertyForm(agency, await getMyProperty(h.slice(8)));
   if (h === '#busquedas') return renderSearches(agency);
+  if (h === '#importar') return renderImport(agency);
   if (h === '#datos') return renderAgencyForm(agency, false);
   return renderDashboard(agency);
 }
@@ -248,10 +250,12 @@ async function renderDashboard(agency) {
   if (!agency.approved && invCode()) {
     if (await redeemInvitation(invCode()).catch(() => false)) { clearInv(); agency = await getMyAgency(); }
   }
-  const [props, requests, adminWa, searches] = await Promise.all([
+  const [props, requests, adminWa, searches, stats] = await Promise.all([
     listMyProperties(), listMyFeatureRequests().catch(() => []), getSetting('contacto_whatsapp').catch(() => ''),
     agency.approved ? listSearchRequests().catch(() => []) : [],
+    getStats(30).catch(() => ({ _total: {} })),
   ]);
+  const st = (id) => stats[id] || { view: 0, consultas: 0, whatsapp: 0, phone: 0, email: 0, share: 0 };
   const weekAgo = Date.now() - 7 * 86400000;
   const newSearches = searches.filter((r) => r.status === 'abierta' && new Date(r.created_at) > weekAgo).length;
   const pending = {};
@@ -283,14 +287,14 @@ async function renderDashboard(agency) {
     <div class="stats">
       <div class="stat"><b>${count('activa')}</b><span>Activas</span></div>
       <div class="stat"><b>${count('reservada')}</b><span>Reservadas</span></div>
-      <div class="stat"><b>${count('vendida') + count('alquilada')}</b><span>Vendidas / alquiladas</span></div>
-      <div class="stat"><b>${fmtNum(views)}</b><span>Visitas totales</span></div>
+      <div class="stat"><b>${fmtNum(stats._total.view || 0)}</b><span>Visitas (30 días)</span></div>
+      <div class="stat"><b>${fmtNum(stats._total.consultas || 0)}</b><span>Consultas (30 días)</span></div>
     </div>
     ${props.length ? `
     <div class="field" style="max-width:320px"><input id="flt" type="search" placeholder="Buscar en mis propiedades" aria-label="Buscar en mis propiedades"></div>
     <div class="table-wrap">
       <table>
-        <thead><tr><th></th><th>Propiedad</th><th>Precio</th><th>Estado</th><th>Visitas</th><th>Destacado</th><th></th></tr></thead>
+        <thead><tr><th></th><th>Propiedad</th><th>Precio</th><th>Estado</th><th title="Últimos 30 días">Visitas · Consultas</th><th>Destacado</th><th></th></tr></thead>
         <tbody id="rows">
           ${props.map((p) => `
           <tr data-id="${esc(p.id)}" data-q="${esc((p.title + ' ' + (p.neighborhood || '') + ' ' + p.id).toLowerCase())}">
@@ -298,10 +302,13 @@ async function renderDashboard(agency) {
             <td><b>${esc(p.title)}</b><div class="muted" style="font-size:.82rem">${esc(OPERACIONES[p.operation])} · ${esc(TIPOS[p.type])} · Cód. ${esc(p.id)}</div></td>
             <td style="white-space:nowrap">${esc(fmtPrice(p))}</td>
             <td><select class="st" aria-label="Estado">${optionList(ESTADOS, p.status)}</select></td>
-            <td>${fmtNum(p.views || 0)}</td>
+            <td style="white-space:nowrap" title="WhatsApp ${st(p.id).whatsapp} · Teléfono ${st(p.id).phone} · Mail ${st(p.id).email} · Compartida ${st(p.id).share} (30 días). Visitas totales: ${fmtNum(p.views || 0)}">
+              ${fmtNum(st(p.id).view)} · <b>${fmtNum(st(p.id).consultas)}</b>
+              <div class="muted" style="font-size:.75rem">${st(p.id).whatsapp} WhatsApp</div></td>
             <td class="feat-cell">${featCell(p)}</td>
             <td><div class="actions">
               <a class="btn btn-ghost btn-sm" href="${propUrl(p)}" target="_blank">Ver</a>
+              <button class="btn btn-ghost btn-sm copy-link" type="button" title="Link con foto y precio para WhatsApp, Instagram o Facebook">Copiar link</button>
               <a class="btn btn-ghost btn-sm" href="#editar-${esc(p.id)}">Editar</a>
               <a class="btn btn-ghost btn-sm" href="#duplicar-${esc(p.id)}" title="Publicar otra parecida">Duplicar</a>
               <button class="btn btn-danger btn-sm del" type="button">Borrar</button>
@@ -329,6 +336,10 @@ async function renderDashboard(agency) {
   $$('#rows .feat').forEach((b) => b.addEventListener('click', () => {
     const p = props.find((x) => String(x.id) === b.closest('tr').dataset.id);
     openFeatureModal(agency, p);
+  }));
+  $$('#rows .copy-link').forEach((b) => b.addEventListener('click', async () => {
+    const url = shareUrl(b.closest('tr').dataset.id);
+    try { await navigator.clipboard.writeText(url); toast('Link copiado: pegalo en WhatsApp o en tus redes'); } catch { prompt('Copiá el link:', url); }
   }));
   $$('#rows .cancel-feat').forEach((b) => b.addEventListener('click', async () => {
     if (!confirm('¿Cancelar el pedido de destacado?')) return;
@@ -391,6 +402,7 @@ function panelTabs(active, counts = {}) {
     ['props', '#', 'Propiedades'],
     ['devs', '#emprendimientos', 'Emprendimientos'],
     ['busq', '#busquedas', `Búsquedas de clientes${counts.busq ? ` <span class="tab-count">${counts.busq}</span>` : ''}`],
+    ['imp', '#importar', 'Importar'],
     ['datos', '#datos', 'Mi inmobiliaria'],
   ];
   return `<nav class="panel-tabs">${t.map(([k, href, l]) => `<a href="${href}" class="${k === active ? 'active' : ''}">${l}</a>`).join('')}</nav>`;
@@ -452,7 +464,10 @@ function photoUploader(container, initial, onBusy) {
   }
   input.addEventListener('change', () => { add(input.files); input.value = ''; });
   paint();
-  return { get photos() { return photos; }, get busy() { return uploading > 0; } };
+  return {
+    get photos() { return photos; }, get busy() { return uploading > 0; },
+    addUrls(urls) { photos.push(...urls.filter((u) => !photos.includes(u)).slice(0, 30 - photos.length)); paint(); },
+  };
 }
 
 /** Mapa para marcar la ubicación, con búsqueda por dirección. */
@@ -527,6 +542,12 @@ async function renderPropertyForm(agency, prop, copyFrom = null) {
     ${copyFrom ? '<div class="notice notice-ok">Copiamos todos los datos de la otra propiedad. Cambiá lo que sea distinto y publicá.</div>' : ''}
     <form class="panel" id="pf" novalidate>
       <div class="quick-hint">Solo lo marcado con * es obligatorio. El título se arma solo. Podés cargar el resto después.</div>
+      ${prop ? '' : `<div class="import-link">
+        <label for="imp-url">¿Ya la tenés publicada en tu web? Pegá el link y completamos todo, fotos incluidas</label>
+        <div style="display:flex;gap:6px"><input id="imp-url" type="url" placeholder="https://www.tuinmobiliaria.com.ar/propiedad/..." inputmode="url">
+        <button class="btn btn-sm" type="button" id="imp-go">Traer datos</button></div>
+        <div id="imp-msg" class="muted" style="font-size:.85rem;margin-top:6px"></div>
+      </div>`}
 
       <div class="form-section">
         <h3>1. Fotos</h3>
@@ -612,6 +633,33 @@ async function renderPropertyForm(agency, prop, copyFrom = null) {
   $('#discard')?.addEventListener('click', (e) => { e.preventDefault(); try { localStorage.removeItem(DRAFT_KEY); } catch { /* nada */ } route(); });
 
   const uploader = photoUploader($('#photos'), p.photos, (busy) => { $('#pf-save').disabled = busy; if (!busy) saveDraft(); });
+
+  // Traer datos desde el link de la propiedad en la web de la inmobiliaria
+  const runImport = async () => {
+    const url = $('#imp-url').value.trim();
+    if (!/^https?:\/\//i.test(url)) { $('#imp-msg').textContent = 'Pegá el link completo (empieza con https://).'; return; }
+    const b = $('#imp-go'); b.disabled = true; b.textContent = 'Leyendo…';
+    $('#imp-msg').textContent = 'Leyendo la página y copiando las fotos. Puede tardar unos segundos…';
+    try {
+      const d = await importFromLink(url);
+      const setv = (id, v) => { if (v != null && v !== '' && $(id)) $(id).value = v; };
+      const setc = (id, v) => { if ($(id) && v) $(id).checked = true; };
+      setv('#p-op', d.operation); setv('#p-type', d.type); setv('#p-cur', d.currency); setv('#p-price', d.price);
+      setv('#p-barrio', d.neighborhood); setv('#p-addr', d.address);
+      setv('#p-rooms', d.rooms); setv('#p-bed', d.bedrooms); setv('#p-bath', d.bathrooms); setv('#p-cov', d.covered_m2);
+      setv('#p-tot', d.total_m2); setv('#p-exp', d.expenses); setv('#p-age', d.age); setv('#p-desc', d.description);
+      setc('#p-garage', d.garage);
+      if (d.photos?.length) uploader.addUrls(d.photos);
+      syncOp(); refreshTitle(); saveDraft();
+      const missing = [!d.neighborhood && 'el barrio', !d.photos?.length && 'las fotos', !d.price && 'el precio'].filter(Boolean);
+      $('#imp-msg').innerHTML = `✓ Listo: traímos ${d.photos?.length || 0} fotos y los datos. Revisá que esté todo bien${missing.length ? ` y completá <b>${missing.join(', ')}</b>` : ''} antes de publicar.`;
+    } catch (e) {
+      $('#imp-msg').textContent = `No pudimos leer esa página: ${e.message}`;
+    }
+    b.disabled = false; b.textContent = 'Traer datos';
+  };
+  $('#imp-go')?.addEventListener('click', runImport);
+  $('#imp-url')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); runImport(); } });
   const picker = locationPicker($('#pick-map'), { lat, lng, barrio: p.neighborhood }, (a, b) => { lat = a; lng = b; saveDraft(); });
 
   const val = (id) => ($(id) ? $(id).value.trim() : '');
@@ -864,5 +912,143 @@ function renderNewPassword() {
       toast('Contraseña actualizada');
       goHome();
     } catch (ex) { err(esc(ex.message)); btnBusy(btn, false, 'Guardar contraseña'); }
+  });
+}
+
+// ---------------------------------------------------------------------
+// Importar propiedades de otros sistemas
+// ---------------------------------------------------------------------
+const CSV_COLS = ['operacion', 'tipo', 'barrio', 'direccion', 'precio', 'moneda', 'expensas', 'ambientes', 'dormitorios', 'banos', 'm2_cubiertos', 'm2_totales', 'cochera', 'titulo', 'descripcion', 'fotos'];
+
+function parseCsv(text) {
+  const first = text.split(/\r?\n/)[0] || '';
+  const sep = (first.match(/;/g) || []).length > (first.match(/,/g) || []).length ? ';' : ',';
+  const rows = []; let row = []; let cell = ''; let q = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) { if (ch === '"' && text[i + 1] === '"') { cell += '"'; i++; } else if (ch === '"') q = false; else cell += ch; }
+    else if (ch === '"') q = true;
+    else if (ch === sep) { row.push(cell); cell = ''; }
+    else if (ch === '\n' || ch === '\r') { if (ch === '\r' && text[i + 1] === '\n') i++; row.push(cell); rows.push(row); row = []; cell = ''; }
+    else cell += ch;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  const head = (rows.shift() || []).map((h) => h.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, ''));
+  return rows.filter((r) => r.some((c) => c.trim())).map((r) => Object.fromEntries(head.map((h, i) => [h, (r[i] || '').trim()])));
+}
+
+const nrm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
+const numAr = (v) => { const s = String(v || '').match(/[\d.,]+/)?.[0] || ''; const n = /^\d+\.\d{1,2}$/.test(s) ? Number(s) : Number(s.replace(/\./g, '').replace(',', '.')); return n > 0 ? n : null; };
+function rowToProperty(r) {
+  const op = /temporar/.test(nrm(r.operacion)) ? 'temporario' : /alquil/.test(nrm(r.operacion)) ? 'alquiler' : 'venta';
+  const tt = nrm(r.tipo);
+  const type = Object.keys(TIPOS).find((k) => tt.includes(k) || tt.includes(nrm(TIPOS[k]))) || (/depto|monoamb/.test(tt) ? 'departamento' : /lote/.test(tt) ? 'terreno' : 'casa');
+  const barrio = Object.keys(BARRIOS).find((b) => nrm(b) === nrm(r.barrio)) || null;
+  const rooms = numAr(r.ambientes);
+  const cur = /\$|ars|peso/.test(nrm(r.moneda)) && !/us|dol/.test(nrm(r.moneda)) ? 'ARS' : /us|dol/.test(nrm(r.moneda)) ? 'USD' : (op === 'venta' ? 'USD' : 'ARS');
+  const title = (r.titulo || autoTitle({ type, rooms, neighborhood: barrio })).slice(0, 140);
+  return {
+    operation: op, type, title: title.length >= 5 ? title : `${title} en Mar del Plata`,
+    neighborhood: barrio, address: r.direccion || null, show_address: !!r.direccion,
+    price: numAr(r.precio), currency: cur, period: op === 'venta' ? null : op === 'temporario' ? 'dia' : 'mes',
+    expenses: numAr(r.expensas), rooms, bedrooms: numAr(r.dormitorios), bathrooms: numAr(r.banos),
+    covered_m2: numAr(r.m2_cubiertos), total_m2: numAr(r.m2_totales),
+    garage: /^(si|sí|s|1|x|true)$/i.test(String(r.cochera || '').trim()),
+    description: r.descripcion || null,
+    photos: String(r.fotos || '').split(/[\s,|]+/).filter((u) => /^https?:\/\//i.test(u)).slice(0, 30),
+    lat: barrio ? BARRIOS[barrio][0] : MDP_CENTER[0], lng: barrio ? BARRIOS[barrio][1] : MDP_CENTER[1],
+    status: 'activa',
+  };
+}
+
+async function renderImport(agency) {
+  const integ = await getMyIntegration().catch(() => null);
+  app.innerHTML = `
+  <div class="container" style="max-width:900px">
+    <div class="dash-head"><h1 style="margin:0">${esc(agency.name)}</h1></div>
+    ${panelTabs('imp')}
+    <p class="muted">Traé las propiedades que ya tenés cargadas en otro lado, sin escribirlas de nuevo.</p>
+
+    <div class="panel">
+      <h2>🔗 Desde el link de tu web</h2>
+      <p>Si tus propiedades están en tu página web (Inmobiliática, WordPress o cualquier otra), al <a href="#nueva">publicar una propiedad</a> pegá el link de esa propiedad arriba de todo y tocá <b>Traer datos</b>: completamos precio, ambientes, metros, descripción y copiamos las fotos.</p>
+      <a class="btn" href="#nueva">Publicar desde un link</a>
+    </div>
+
+    <div class="panel">
+      <h2>🔄 Conectar Tokko Broker</h2>
+      ${integ ? `
+        <div class="notice notice-ok">Conectado. Se actualiza solo todas las noches.<br>
+          <small>Última actualización: ${integ.last_sync_at ? esc(new Date(integ.last_sync_at).toLocaleString('es-AR')) : '—'} · ${esc(integ.last_result || '')}</small></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn" id="tk-now" type="button">Actualizar ahora</button>
+          <button class="btn btn-danger" id="tk-off" type="button">Desconectar</button>
+        </div>` : `
+        <p>Si usás Tokko, conectalo una vez y todas tus propiedades se publican acá y se actualizan solas cada noche: precios, fotos y las que vendés o alquilás.</p>
+        <ol class="muted" style="font-size:.92rem;padding-left:20px">
+          <li>En Tokko entrá a <b>Mi empresa → Permisos → API</b> (o pedile la clave a soporte de Tokko).</li>
+          <li>Copiá la <b>clave de API</b> y pegala acá.</li>
+        </ol>
+        <div style="display:flex;gap:6px;flex-wrap:wrap"><input id="tk-key" placeholder="Clave de API de Tokko" style="max-width:420px" autocomplete="off">
+        <button class="btn btn-accent" id="tk-go" type="button">Conectar e importar</button></div>`}
+      <div id="tk-msg" style="margin-top:10px"></div>
+    </div>
+
+    <div class="panel">
+      <h2>📄 Desde una planilla (Excel o Google Sheets)</h2>
+      <p>Para cargar muchas de una vez. Bajá el modelo, completalo (una fila por propiedad) y guardalo como <b>CSV</b>.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <a class="btn btn-ghost" id="csv-tpl" download="modelo-propiedades.csv">Bajar modelo</a>
+        <label class="btn" style="margin:0;color:#fff">Subir planilla CSV<input type="file" id="csv-file" accept=".csv,text/csv" hidden></label>
+      </div>
+      <div id="csv-msg" style="margin-top:12px"></div>
+    </div>
+  </div>`;
+
+  // Modelo de planilla
+  const sample = ['venta;departamento;Güemes;Güemes 2950;135000;USD;80000;3;2;1;75;80;si;;Luminoso, al frente, con balcón.;https://ejemplo.com/foto1.jpg https://ejemplo.com/foto2.jpg',
+    'alquiler;casa;Los Troncos;;900000;$;;4;3;2;140;300;si;Casa con jardín y pileta;Ideal familia.;'];
+  const csv = `﻿${CSV_COLS.join(';')}\n${sample.join('\n')}\n`;
+  $('#csv-tpl').href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+
+  const tkMsg = (html, cls = 'ok') => { $('#tk-msg').innerHTML = `<div class="notice notice-${cls}">${html}</div>`; };
+  const tkRun = async (key, btn) => {
+    btn.disabled = true; const t = btn.textContent; btn.textContent = 'Importando… (puede tardar un minuto)';
+    try {
+      const r = await connectTokko(key);
+      tkMsg(`✓ ${esc(r.result)}.`); setTimeout(route, 1800);
+    } catch (e) { tkMsg(esc(e.message), 'err'); btn.disabled = false; btn.textContent = t; }
+  };
+  $('#tk-go')?.addEventListener('click', () => {
+    const key = $('#tk-key').value.trim();
+    if (key.length < 10) { tkMsg('Pegá la clave de API de Tokko.', 'err'); return; }
+    tkRun(key, $('#tk-go'));
+  });
+  $('#tk-now')?.addEventListener('click', () => tkRun(integ.api_key, $('#tk-now')));
+  $('#tk-off')?.addEventListener('click', async () => {
+    if (!confirm('¿Desconectar Tokko? Las propiedades ya importadas quedan publicadas, pero no se van a actualizar más.')) return;
+    try { await disconnectTokko(); toast('Tokko desconectado'); route(); } catch (e) { toast(e.message, 'err'); }
+  });
+
+  // Planilla
+  $('#csv-file').addEventListener('change', async (e) => {
+    const f = e.target.files[0]; e.target.value = '';
+    if (!f) return;
+    let rows;
+    try { rows = parseCsv(await f.text()).map(rowToProperty); } catch { $('#csv-msg').innerHTML = '<div class="notice notice-err">No pudimos leer el archivo. Guardalo como CSV.</div>'; return; }
+    if (!rows.length) { $('#csv-msg').innerHTML = '<div class="notice notice-err">La planilla está vacía.</div>'; return; }
+    const noBarrio = rows.filter((r) => !r.neighborhood).length;
+    $('#csv-msg').innerHTML = `<div class="notice notice-warn">Encontramos <b>${rows.length}</b> propiedades${noBarrio ? `. ${noBarrio} no tienen un barrio reconocido: se publican igual y después podés corregirlas` : ''}.</div>
+      <button class="btn btn-accent" id="csv-go" type="button">Publicar las ${rows.length}</button>`;
+    $('#csv-go').addEventListener('click', async () => {
+      const b = $('#csv-go'); b.disabled = true;
+      let ok = 0; const errs = [];
+      for (const [i, r] of rows.entries()) {
+        b.textContent = `Publicando ${i + 1} de ${rows.length}…`;
+        try { await saveProperty(r); ok++; } catch (ex) { errs.push(`Fila ${i + 2}: ${ex.message}`); }
+      }
+      $('#csv-msg').innerHTML = `<div class="notice ${errs.length ? 'notice-warn' : 'notice-ok'}">✓ Se publicaron ${ok} de ${rows.length}.${errs.length ? `<br><small>${errs.slice(0, 10).map(esc).join('<br>')}</small>` : ''}</div>
+        <a class="btn" href="#">Ver mis propiedades</a>`;
+    });
   });
 }

@@ -164,9 +164,35 @@ export async function getSimilar(p, limit = 4) {
   return same.slice(0, limit);
 }
 
-export async function addView(id) {
+export async function addView(id) { return trackEvent(id, 'view'); }
+
+/** Registra una visita o una consulta (whatsapp, phone, email, share). No es crítico. */
+export async function trackEvent(id, kind) {
   if (DEMO) return;
-  try { const c = await sb(); await c.rpc('increment_views', { pid: Number(id) }); } catch { /* no crítico */ }
+  try { const c = await sb(); await c.rpc('track_event', { pid: Number(id), p_kind: kind }); } catch { /* no crítico */ }
+}
+
+/**
+ * Estadísticas de los últimos `days` días, por propiedad:
+ * { [id]: { view, whatsapp, phone, email, share, consultas } } y totales en `_total`.
+ * Las inmobiliarias solo ven las suyas; el administrador, todas.
+ */
+export async function getStats(days = 30) {
+  const empty = () => ({ view: 0, whatsapp: 0, phone: 0, email: 0, share: 0, consultas: 0 });
+  const out = { _total: empty() };
+  if (DEMO) return out;
+  const c = await sb();
+  const since = new Date(Date.now() - days * 86400000).toISOString();
+  for (let from = 0; ; from += 1000) {
+    const rows = check(await c.from('property_events').select('property_id,kind').gte('created_at', since).range(from, from + 999));
+    rows.forEach((r) => {
+      const s = (out[r.property_id] ||= empty());
+      s[r.kind]++; out._total[r.kind]++;
+      if (['whatsapp', 'phone', 'email'].includes(r.kind)) { s.consultas++; out._total.consultas++; }
+    });
+    if (rows.length < 1000 || from > 50000) break;
+  }
+  return out;
 }
 
 /** Inmobiliarias aprobadas, con cantidad de propiedades publicadas. */
@@ -723,6 +749,57 @@ export async function adminCloseSearchRequest(id) {
   if (DEMO) return;
   const c = await sb();
   check(await c.from('search_requests').update({ status: 'cerrada' }).eq('id', id));
+}
+
+/** Varias propiedades públicas por id (para favoritos). */
+export async function getPropertiesByIds(ids) {
+  const clean = [...new Set(ids.map(Number).filter(Boolean))].slice(0, 200);
+  if (!clean.length) return [];
+  if (DEMO) return demoPublic().filter((p) => clean.includes(Number(p.id)));
+  const c = await sb();
+  return check(await c.from('properties').select(SELECT).in('id', clean).in('status', PUBLIC_STATUSES));
+}
+
+/** Crea una alerta por mail con los filtros de la búsqueda actual. */
+export async function createAlert(email, filters, label) {
+  if (DEMO) return;
+  const c = await sb();
+  const { error } = await c.from('search_alerts').insert({ email, filters, label });
+  if (error) throw new Error(/muchas alertas/.test(error.message) ? 'Ya tenés muchas alertas activas con ese mail.' : /check/i.test(error.message) ? 'Revisá el mail.' : error.message);
+}
+
+export async function countAlerts() {
+  if (DEMO) return 0;
+  const c = await sb();
+  const { count, error } = await c.from('search_alerts').select('id', { count: 'exact', head: true }).eq('active', true);
+  if (error) throw new Error(error.message);
+  return count;
+}
+
+// ---------------------------------------------------------------------
+// Importar de otros sistemas (función "importar" en Supabase)
+// ---------------------------------------------------------------------
+async function callImport(body) {
+  if (DEMO) throw new Error('No disponible en modo demostración.');
+  const c = await sb();
+  const { data, error } = await c.functions.invoke('importar', { body });
+  if (error) {
+    let msg = error.message;
+    try { msg = (await error.context.json()).error || msg; } catch { /* sin detalle */ }
+    throw new Error(msg);
+  }
+  if (data?.error) throw new Error(data.error);
+  return data;
+}
+export const importFromLink = (url) => callImport({ mode: 'link', url }).then((r) => r.data);
+export const connectTokko = (key) => callImport({ mode: 'tokko', key });
+export const disconnectTokko = () => callImport({ mode: 'tokko-off' });
+
+export async function getMyIntegration() {
+  if (DEMO) return null;
+  const ag = await getMyAgency(); if (!ag) return null;
+  const c = await sb();
+  return check(await c.from('agency_integrations').select('provider,active,last_sync_at,last_result,api_key').eq('agency_id', ag.id).eq('provider', 'tokko').maybeSingle());
 }
 
 export function resetDemo() { try { localStorage.removeItem(LS_KEY); } catch { /* nada */ } }

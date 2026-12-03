@@ -6,7 +6,7 @@ import {
   DEMO, currentUser, isAdmin, adminListAgencies, adminSetApproved, adminListProperties, adminSetFeatured,
   adminListInvitations, adminCreateInvitation, adminDeleteInvitation,
   adminListFeatureRequests, adminDecideFeature, listPlans, adminSavePlan, adminDeletePlan, getSetting, adminSetSetting, isFeatured,
-  listSearchRequests, adminCloseSearchRequest,
+  listSearchRequests, adminCloseSearchRequest, getStats, countAlerts,
 } from '../data.js';
 import { TIPOS } from '../catalog.js';
 import { $, $$, esc, mountLayout, fmtPrice, fmtNum, toast, setMeta, waLink, propUrl, fmtDate } from '../ui.js';
@@ -136,19 +136,24 @@ async function renderAgencies() {
 
 async function renderProps() {
   $('#tab').innerHTML = '<div class="spinner"></div>';
-  const props = await adminListProperties();
+  const [props, stats] = await Promise.all([adminListProperties(), getStats(30).catch(() => ({ _total: {} }))]);
   $('#tab').innerHTML = `
+    <div class="stats">
+      <div class="stat"><b>${fmtNum(stats._total.view || 0)}</b><span>Visitas a avisos (30 días)</span></div>
+      <div class="stat"><b>${fmtNum(stats._total.consultas || 0)}</b><span>Consultas a inmobiliarias (30 días)</span></div>
+      <div class="stat"><b>${fmtNum(stats._total.whatsapp || 0)}</b><span>Por WhatsApp</span></div>
+    </div>
     <p class="muted">Las propiedades las carga cada inmobiliaria. Desde acá podés destacarlas sin cargo y sin vencimiento (por ejemplo, para regalarle un destacado a una inmobiliaria nueva). Los destacados pagos se manejan en la pestaña Destacados.</p>
     <div class="field" style="max-width:320px"><input id="pq" type="search" placeholder="Buscar por título, barrio o inmobiliaria"></div>
     <div class="table-wrap"><table>
-      <thead><tr><th>Propiedad</th><th>Inmobiliaria</th><th>Precio</th><th>Estado</th><th>Visitas</th><th>Destacada</th></tr></thead>
+      <thead><tr><th>Propiedad</th><th>Inmobiliaria</th><th>Precio</th><th>Estado</th><th title="Últimos 30 días">Visitas · Consultas</th><th>Destacada</th></tr></thead>
       <tbody id="prows">${props.map((p) => `
         <tr data-id="${esc(p.id)}" data-q="${esc(`${p.title} ${p.neighborhood || ''} ${p.agency?.name || ''}`.toLowerCase())}">
           <td><a href="${propUrl(p)}" target="_blank">${esc(p.title)}</a><div class="muted" style="font-size:.8rem">${esc(OPERACIONES[p.operation])} · Cód. ${esc(p.id)}</div></td>
           <td>${esc(p.agency?.name || '')}</td>
           <td style="white-space:nowrap">${esc(fmtPrice(p))}</td>
           <td>${esc(ESTADOS[p.status])}</td>
-          <td>${fmtNum(p.views || 0)}</td>
+          <td>${fmtNum(stats[p.id]?.view || 0)} · <b>${fmtNum(stats[p.id]?.consultas || 0)}</b></td>
           <td style="white-space:nowrap"><input type="checkbox" class="feat" ${isFeatured(p) ? 'checked' : ''} aria-label="Destacada" style="width:20px;height:20px;min-height:0;vertical-align:middle">${isFeatured(p) && p.featured_until ? ` <small class="muted">hasta ${fmtDate(p.featured_until)}</small>` : ''}</td>
         </tr>`).join('') || '<tr><td colspan="6" class="muted">Todavía no hay propiedades.</td></tr>'}</tbody>
     </table></div>`;
@@ -295,9 +300,10 @@ async function renderPrices() {
 // ---------------------------------------------------------------------
 async function renderSearches() {
   $('#tab').innerHTML = '<div class="spinner"></div>';
-  const list = await listSearchRequests();
+  const [list, alerts] = await Promise.all([listSearchRequests(), countAlerts().catch(() => null)]);
   const sym = (c) => (c === 'USD' ? 'US$' : '$');
   $('#tab').innerHTML = `
+    ${alerts != null ? `<div class="stats"><div class="stat"><b>${fmtNum(alerts)}</b><span>Alertas por mail activas</span></div></div>` : ''}
     <p class="muted">Las ven todas las inmobiliarias aprobadas en su panel. Cerrá las que ya no sirvan (spam o resueltas) para que no les aparezcan más.</p>
     <div class="table-wrap"><table>
       <thead><tr><th>Fecha</th><th>Busca</th><th>Barrios</th><th>Presupuesto</th><th>Contacto</th><th>Estado</th><th></th></tr></thead>
