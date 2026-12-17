@@ -103,7 +103,11 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return text("Inmobiliarias MDP · alertas");
   const { data: ok } = await sb.rpc("alert_cron_secret_ok", { p: req.headers.get("x-cron-secret") || "" });
   if (!ok) return text("No autorizado.", 401);
-  if (!READY) return text("Falta configurar el correo (GMAIL_USER y GMAIL_APP_PASSWORD). No se envió nada.", 503);
+  if (!READY) {
+    // Solo nombres (nunca valores) para saber qué está cargado
+    const seen = Object.keys(Deno.env.toObject()).filter((k) => /gmail|mail|smtp|resend|pass/i.test(k)).join(", ") || "ninguna";
+    return text(`Falta configurar el correo (GMAIL_USER y GMAIL_APP_PASSWORD). Claves vistas: ${seen}. No se envió nada.`, 503);
+  }
 
   // Mail de prueba
   // deno-lint-ignore no-explicit-any
