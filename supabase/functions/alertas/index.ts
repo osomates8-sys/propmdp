@@ -4,15 +4,35 @@
 //   GET  ?baja=<token>                → desactiva la alerta
 //   POST (header x-cron-secret)       → procesa y envía (lo llama pg_cron)
 //
-// Para enviar necesita el secreto RESEND_API_KEY (cuenta gratis en resend.com) y,
-// opcionalmente, ALERT_FROM (ej: "Inmobiliarias MDP <alertas@inmobiliariasmdp.com.ar>")
-// y SITE_URL (ej: "https://inmobiliariasmdp.com.ar/").
+// Manda por Gmail (secretos GMAIL_USER y GMAIL_APP_PASSWORD) o, si se configura,
+// por Resend (RESEND_API_KEY + ALERT_FROM con dominio propio). SITE_URL opcional.
+//   POST { test_to: "mail" } (con x-cron-secret) → manda un mail de prueba
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import { SMTPClient } from "https://deno.land/x/denomailer@1.6.0/mod.ts";
 
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 const SITE = (Deno.env.get("SITE_URL") || "https://osomates8-sys.github.io/propmdp/").replace(/\/?$/, "/");
-const FROM = Deno.env.get("ALERT_FROM") || "Inmobiliarias MDP <onboarding@resend.dev>";
 const RESEND = Deno.env.get("RESEND_API_KEY") || "";
+const GMAIL_USER = Deno.env.get("GMAIL_USER") || "";
+const GMAIL_PASS = (Deno.env.get("GMAIL_APP_PASSWORD") || "").replace(/\s+/g, "");
+const FROM = Deno.env.get("ALERT_FROM") || (GMAIL_USER ? `Inmobiliarias MDP <${GMAIL_USER}>` : "Inmobiliarias MDP <onboarding@resend.dev>");
+const READY = !!RESEND || (!!GMAIL_USER && !!GMAIL_PASS);
+
+async function sendMail(to: string, subject: string, html: string, unsubscribe?: string) {
+  if (RESEND) {
+    const r = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${RESEND}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ from: FROM, to: [to], subject, html, headers: unsubscribe ? { "List-Unsubscribe": `<${unsubscribe}>` } : undefined }),
+    });
+    if (!r.ok) throw new Error(`Resend ${r.status}: ${await r.text()}`);
+    return;
+  }
+  const client = new SMTPClient({ connection: { hostname: "smtp.gmail.com", port: 465, tls: true, auth: { username: GMAIL_USER, password: GMAIL_PASS } } });
+  try {
+    await client.send({ from: FROM, to, subject, html, content: "auto", headers: unsubscribe ? { "List-Unsubscribe": `<${unsubscribe}>` } : undefined });
+  } finally { await client.close(); }
+}
 
 const TIPOS: Record<string, string> = { departamento: "Departamento", casa: "Casa", ph: "PH", duplex: "Dúplex", local: "Local", oficina: "Oficina", terreno: "Terreno", cochera: "Cochera", galpon: "Galpón", quinta: "Quinta", fondo: "Fondo de comercio" };
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
@@ -83,7 +103,19 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return text("Inmobiliarias MDP · alertas");
   const { data: ok } = await sb.rpc("alert_cron_secret_ok", { p: req.headers.get("x-cron-secret") || "" });
   if (!ok) return text("No autorizado.", 401);
-  if (!RESEND) return text("Falta configurar el proveedor de correo (RESEND_API_KEY). No se envió nada.", 503);
+  if (!READY) return text("Falta configurar el correo (GMAIL_USER y GMAIL_APP_PASSWORD). No se envió nada.", 503);
+
+  // Mail de prueba
+  // deno-lint-ignore no-explicit-any
+  let body: any = {};
+  try { body = await req.json(); } catch { /* vacío */ }
+  if (body.test_to) {
+    try {
+      await sendMail(String(body.test_to), "Prueba de alertas · Inmobiliarias MDP",
+        `<div style="font-family:Arial,sans-serif;padding:20px"><p style="font-size:18px;font-weight:800">Inmobiliarias <span style="color:#ff4f2e">MDP</span></p><p>¡Funciona! Así van a salir las alertas a tus clientes.</p></div>`);
+      return text(`Mail de prueba enviado a ${body.test_to} desde ${FROM}.`);
+    } catch (e) { return text(`No se pudo enviar: ${(e as Error).message}`, 500); }
+  }
 
   const { data: alerts, error } = await sb.from("search_alerts").select("*").eq("active", true).limit(2000);
   if (error) return text(error.message, 500);
@@ -91,17 +123,13 @@ Deno.serve(async (req) => {
   for (const a of alerts || []) {
     const { data: props } = await matching(a.filters || {}, a.last_sent_at);
     if (!props?.length) continue;
-    const r = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${RESEND}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        from: FROM, to: [a.email],
-        subject: props.length === 1 ? `Nueva propiedad: ${props[0].title}` : `${props.length} propiedades nuevas para tu búsqueda`,
-        html: emailHtml(a, props),
-        headers: { "List-Unsubscribe": `<${Deno.env.get("SUPABASE_URL")}/functions/v1/alertas?baja=${a.token}>` },
-      }),
-    });
-    if (r.ok) {
+    let sentOk = true;
+    try {
+      await sendMail(a.email,
+        props.length === 1 ? `Nueva propiedad: ${props[0].title}` : `${props.length} propiedades nuevas para tu búsqueda`,
+        emailHtml(a, props), `${Deno.env.get("SUPABASE_URL")}/functions/v1/alertas?baja=${a.token}`);
+    } catch { sentOk = false; }
+    if (sentOk) {
       sent++;
       await sb.from("search_alerts").update({ last_sent_at: new Date().toISOString(), sent_count: (a.sent_count || 0) + 1 }).eq("id", a.id);
     } else failed++;

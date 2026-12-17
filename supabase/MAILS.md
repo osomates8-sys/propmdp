@@ -5,7 +5,22 @@ Hay dos tipos de mails:
 1. **Cuenta** (confirmar el mail al registrarse, cambiar la contraseña). Los manda Supabase.
 2. **Alertas** ("entraron propiedades para tu búsqueda"). Los manda la función `alertas` todos los días a las 9.
 
-Los dos usan el mismo servicio: **Resend** (gratis hasta 3.000 mails por mes y 100 por día).
+## Opción A (sin dominio): una cuenta de Gmail del portal
+
+1. Crear una cuenta de Gmail para el portal (ej: `inmobiliariasmdp@gmail.com`).
+2. Activar la **verificación en dos pasos**: https://myaccount.google.com/signinoptions/twosv
+3. Crear una **contraseña de aplicación**: https://myaccount.google.com/apppasswords → nombre "Portal" → copiar los 16 caracteres.
+4. Supabase → **Authentication → Emails → SMTP Settings** → Enable custom SMTP:
+   Host `smtp.gmail.com`, Port `465`, Username = el mail de Gmail, Password = la contraseña de aplicación,
+   Sender email = el mismo mail de Gmail, Sender name `Inmobiliarias MDP`.
+5. Supabase → **Edge Functions → Secrets**: `GMAIL_USER` (el mail) y `GMAIL_APP_PASSWORD` (la contraseña de aplicación).
+6. Pegar las plantillas de más abajo.
+
+Límite de Gmail: unos 500 mails por día. Cuando haya dominio propio, conviene pasar a la opción B.
+
+## Opción B (con dominio): Resend
+
+Gratis hasta 3.000 mails por mes y 100 por día.
 
 ## 1. Crear la cuenta de Resend (una sola vez)
 
