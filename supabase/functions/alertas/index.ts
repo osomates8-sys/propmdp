@@ -13,7 +13,8 @@ import { SMTPClient } from "https://deno.land/x/denomailer@1.6.0/mod.ts";
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 const SITE = (Deno.env.get("SITE_URL") || "https://osomates8-sys.github.io/propmdp/").replace(/\/?$/, "/");
 const RESEND = Deno.env.get("RESEND_API_KEY") || "";
-const GMAIL_USER = Deno.env.get("GMAIL_USER") || "";
+// El mail del portal no es secreto: queda acá. La contraseña va en el secreto GMAIL_APP_PASSWORD.
+const GMAIL_USER = Deno.env.get("GMAIL_USER") || "inmobiliariasmdp@gmail.com";
 const GMAIL_PASS = (Deno.env.get("GMAIL_APP_PASSWORD") || "").replace(/\s+/g, "");
 const FROM = Deno.env.get("ALERT_FROM") || (GMAIL_USER ? `Inmobiliarias MDP <${GMAIL_USER}>` : "Inmobiliarias MDP <onboarding@resend.dev>");
 const READY = !!RESEND || (!!GMAIL_USER && !!GMAIL_PASS);
@@ -106,7 +107,7 @@ Deno.serve(async (req) => {
   if (!READY) {
     // Solo nombres (nunca valores) para saber qué está cargado
     const seen = Object.keys(Deno.env.toObject()).filter((k) => /gmail|mail|smtp|resend|pass/i.test(k)).join(", ") || "ninguna";
-    return text(`Falta configurar el correo (GMAIL_USER y GMAIL_APP_PASSWORD). Claves vistas: ${seen}. No se envió nada.`, 503);
+    return text(`Falta configurar el correo (secreto GMAIL_APP_PASSWORD). Claves vistas: ${seen}. No se envió nada.`, 503);
   }
 
   // Mail de prueba

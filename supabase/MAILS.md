@@ -13,7 +13,7 @@ Hay dos tipos de mails:
 4. Supabase → **Authentication → Emails → SMTP Settings** → Enable custom SMTP:
    Host `smtp.gmail.com`, Port `465`, Username = el mail de Gmail, Password = la contraseña de aplicación,
    Sender email = el mismo mail de Gmail, Sender name `Inmobiliarias MDP`.
-5. Supabase → **Edge Functions → Secrets**: `GMAIL_USER` (el mail) y `GMAIL_APP_PASSWORD` (la contraseña de aplicación).
+5. Supabase → **Edge Functions → Secrets**: `GMAIL_APP_PASSWORD` (la contraseña de aplicación). El mail del portal (`inmobiliariasmdp@gmail.com`) ya está en la función; `GMAIL_USER` solo hace falta si se cambia de cuenta.
 6. Pegar las plantillas de más abajo.
 
 Límite de Gmail: unos 500 mails por día. Cuando haya dominio propio, conviene pasar a la opción B.
