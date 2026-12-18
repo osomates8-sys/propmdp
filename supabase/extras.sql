@@ -99,3 +99,22 @@ grant execute on function public.import_cron_secret_ok(text) to service_role;
 -- select cron.schedule('sincronizar-tokko', '23 6 * * *', $$ select net.http_post(url := 'https://TU-PROYECTO.supabase.co/functions/v1/importar',
 --   headers := jsonb_build_object('Content-Type','application/json','Authorization','Bearer TU-ANON-KEY','x-cron-secret',(select value from private.app_secrets where name='cron_importar')),
 --   body := '{"mode":"tokko-sync"}'::jsonb, timeout_milliseconds := 120000) $$);
+
+-- ---------- Registro con invitación (sin mail de confirmación) ----------
+-- La función "registro" crea la cuenta ya confirmada si el link de invitación es válido.
+alter table public.invitations add column if not exists claimed_at timestamptz;
+alter table public.invitations add column if not exists claimed_email text;
+create or replace function public.claim_invitation(p_code text, p_email text) returns boolean
+language plpgsql security definer set search_path = public as $$
+begin
+  update public.invitations set claimed_at = now(), claimed_email = lower(p_email)
+   where code = p_code and used_at is null and (claimed_at is null or lower(claimed_email) = lower(p_email));
+  return found;
+end $$;
+revoke execute on function public.claim_invitation(text, text) from public, anon, authenticated;
+grant execute on function public.claim_invitation(text, text) to service_role;
+create or replace function public.unclaim_invitation(p_code text) returns void
+language sql security definer set search_path = public as $$
+  update public.invitations set claimed_at = null, claimed_email = null where code = p_code and used_at is null; $$;
+revoke execute on function public.unclaim_invitation(text) from public, anon, authenticated;
+grant execute on function public.unclaim_invitation(text) to service_role;

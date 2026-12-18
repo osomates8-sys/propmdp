@@ -241,6 +241,15 @@ export async function signIn(email, password) {
 export async function signUp(email, password, invitation = null) {
   if (DEMO) return signIn(email, password);
   const c = await sb();
+  // Con invitación: la cuenta se crea ya confirmada (sin esperar ningún mail) y entra directo.
+  if (invitation) {
+    const { data, error } = await c.functions.invoke('registro', { body: { code: invitation, email, password } });
+    let msg = data?.error || null;
+    if (error) { try { msg = (await error.context.json()).error || error.message; } catch { msg = error.message; } }
+    if (msg) throw new Error(msg);
+    const user = await signIn(email, password);
+    return { user, needsConfirmation: false };
+  }
   // La invitación viaja guardada en la cuenta y en el link de confirmación,
   // así no se pierde si el mail se abre en otro navegador o en el celular.
   const back = location.origin + location.pathname + (invitation ? `?invitacion=${encodeURIComponent(invitation)}` : '');
