@@ -11,7 +11,7 @@ const cfgText = readFileSync(join(ROOT, 'assets/js/config.js'), 'utf8');
 const pick = (k) => (cfgText.match(new RegExp(`${k}:\\s*'([^']*)'`)) || [])[1] || '';
 const SUPABASE_URL = pick('supabaseUrl');
 const KEY = pick('supabaseAnonKey');
-const SITE = (process.env.SITE_URL || pick('siteUrl') || 'https://osomates8-sys.github.io/propmdp/').replace(/\/?$/, '/');
+const SITE = (process.env.SITE_URL || pick('siteUrl') || 'https://inmobiliariasmdp.com.ar/').replace(/\/?$/, '/');
 const NAME = pick('siteName') || 'Inmobiliarias MDP';
 
 const TIPOS = { departamento: 'Departamento', casa: 'Casa', ph: 'PH', duplex: 'Dúplex', local: 'Local', oficina: 'Oficina', terreno: 'Terreno', cochera: 'Cochera', galpon: 'Galpón', quinta: 'Quinta', fondo: 'Fondo de comercio' };

@@ -11,7 +11,7 @@ import { createClient } from "jsr:@supabase/supabase-js@2";
 import { SMTPClient } from "https://deno.land/x/denomailer@1.6.0/mod.ts";
 
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
-const SITE = (Deno.env.get("SITE_URL") || "https://osomates8-sys.github.io/propmdp/").replace(/\/?$/, "/");
+const SITE = (Deno.env.get("SITE_URL") || "https://inmobiliariasmdp.com.ar/").replace(/\/?$/, "/");
 const RESEND = Deno.env.get("RESEND_API_KEY") || "";
 // El mail del portal no es secreto: queda acá. La contraseña va en el secreto GMAIL_APP_PASSWORD.
 const GMAIL_USER = Deno.env.get("GMAIL_USER") || "inmobiliariasmdp@gmail.com";
