@@ -55,6 +55,7 @@ export const shareUrl = (id, kind = 'p') => new URL(`${kind}/${encodeURIComponen
 
 // Íconos (trazo, 24x24)
 const ICONS = {
+  arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
   m2: '<path d="M3 3h18v18H3z"/><path d="M3 9h6V3M21 15h-6v6"/>',
   amb: '<path d="M3 21V8l9-5 9 5v13"/><path d="M9 21v-7h6v7"/>',
   dorm: '<path d="M2 18v-6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v6M2 18h20M2 21v-3M22 21v-3M6 10V6h5v4"/>',
