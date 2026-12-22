@@ -811,4 +811,15 @@ export async function getMyIntegration() {
   return check(await c.from('agency_integrations').select('provider,active,last_sync_at,last_result,api_key').eq('agency_id', ag.id).eq('provider', 'tokko').maybeSingle());
 }
 
+/** El administrador le genera una contraseña nueva a una inmobiliaria. Devuelve { email, password }. */
+export async function adminResetAgencyPassword(agencyId) {
+  if (DEMO) return { email: 'demo@ejemplo.com', password: 'demo1234' };
+  const c = await sb();
+  const { data, error } = await c.functions.invoke('admin-clave', { body: { agency_id: agencyId } });
+  let msg = data?.error || null;
+  if (error) { try { msg = (await error.context.json()).error || error.message; } catch { msg = error.message; } }
+  if (msg) throw new Error(msg);
+  return data;
+}
+
 export function resetDemo() { try { localStorage.removeItem(LS_KEY); } catch { /* nada */ } }

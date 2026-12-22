@@ -6,10 +6,10 @@ import {
   DEMO, currentUser, isAdmin, adminListAgencies, adminSetApproved, adminListProperties, adminSetFeatured,
   adminListInvitations, adminCreateInvitation, adminDeleteInvitation,
   adminListFeatureRequests, adminDecideFeature, listPlans, adminSavePlan, adminDeletePlan, getSetting, adminSetSetting, isFeatured,
-  listSearchRequests, adminCloseSearchRequest, getStats, countAlerts,
+  listSearchRequests, adminCloseSearchRequest, getStats, countAlerts, adminResetAgencyPassword,
 } from '../data.js';
 import { TIPOS } from '../catalog.js';
-import { $, $$, esc, mountLayout, fmtPrice, fmtNum, toast, setMeta, waLink, propUrl, fmtDate } from '../ui.js';
+import { $, $$, esc, mountLayout, fmtPrice, fmtNum, toast, setMeta, waLink, propUrl, fmtDate, modal } from '../ui.js';
 
 mountLayout();
 setMeta('Administración');
@@ -124,9 +124,26 @@ async function renderAgencies() {
           <td><div class="actions">
             <a class="btn btn-ghost btn-sm" href="inmobiliaria.html?slug=${encodeURIComponent(a.slug)}" target="_blank">Ver</a>
             <button class="btn btn-sm ${a.approved ? 'btn-danger' : ''} tog" type="button" data-v="${a.approved ? '0' : '1'}">${a.approved ? 'Suspender' : 'Aprobar'}</button>
+            <button class="btn btn-ghost btn-sm pw" type="button" data-wa="${esc(a.whatsapp || '')}" data-name="${esc(a.name)}" title="Si se olvidó la contraseña">Nueva contraseña</button>
           </div></td>
         </tr>`).join('') || '<tr><td colspan="5" class="muted">Todavía no hay inmobiliarias registradas.</td></tr>'}</tbody>
     </table></div>`;
+  $$('#tab .pw').forEach((b) => b.addEventListener('click', async () => {
+    if (!confirm(`¿Darle una contraseña nueva a ${b.dataset.name}? La anterior deja de funcionar.`)) return;
+    b.disabled = true;
+    try {
+      const r = await adminResetAgencyPassword(b.closest('tr').dataset.id);
+      const login = new URL('panel.html', location.href).href;
+      const msg = `Hola ${b.dataset.name}! Te generamos una contraseña nueva para el panel de Inmobiliarias MDP.\nMail: ${r.email}\nContraseña: ${r.password}\nEntrá en ${login}`;
+      const { el, close } = modal(`<h2>Contraseña nueva</h2>
+        <p>Para <b>${esc(b.dataset.name)}</b> (${esc(r.email)}):</p>
+        <p style="font-size:1.6rem;font-weight:800;letter-spacing:.06em;background:var(--bg);padding:12px;border-radius:10px;text-align:center">${esc(r.password)}</p>
+        ${b.dataset.wa ? `<a class="btn btn-wa btn-block" target="_blank" rel="noopener" href="${waLink(b.dataset.wa, msg)}">Mandársela por WhatsApp</a>` : ''}
+        <button class="btn btn-ghost btn-block" type="button" id="pw-ok" style="margin-top:8px">Listo</button>`);
+      el.querySelector('#pw-ok').addEventListener('click', close);
+    } catch (e) { toast(e.message, 'err'); }
+    b.disabled = false;
+  }));
   $$('#tab .tog').forEach((b) => b.addEventListener('click', async () => {
     const on = b.dataset.v === '1';
     if (!on && !confirm('Al suspenderla, sus propiedades dejan de verse en el portal. ¿Seguir?')) return;

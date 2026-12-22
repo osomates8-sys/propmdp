@@ -120,11 +120,17 @@ async function renderAuth() {
   $$('[role=tab]').forEach((t) => t.addEventListener('click', () => { mode = t.dataset.t; paint(); }));
   const msg = (html, cls = 'err') => { $('#auth-msg').innerHTML = `<div class="notice notice-${cls}">${html}</div>`; };
 
+  const askPortal = 'Escribile al portal a <a href="mailto:inmobiliariasmdp@gmail.com">inmobiliariasmdp@gmail.com</a> o por Instagram a <b>@inmobiliariasmdp</b>';
   $('#forgot').addEventListener('click', async (e) => {
     e.preventDefault();
     const email = $('#email').value.trim();
     if (!email) return msg('Escribí tu mail y volvé a tocar “Me olvidé la contraseña”.');
-    try { await resetPassword(email); msg('Te mandamos un mail para cambiar la contraseña.', 'ok'); } catch (err) { msg(esc(err.message)); }
+    try {
+      await resetPassword(email);
+      msg(`Te mandamos un mail para cambiar la contraseña (revisá también spam). Si no te llega en unos minutos, ${askPortal} y te damos una nueva.`, 'ok');
+    } catch {
+      msg(`Pedinos una contraseña nueva: ${askPortal}. Te la mandamos por WhatsApp.`, 'warn');
+    }
   });
 
   $('#auth-form').addEventListener('submit', async (e) => {
@@ -133,6 +139,10 @@ async function renderAuth() {
     const pass = $('#pass').value;
     if (!/^\S+@\S+\.\S+$/.test(email)) return msg('Revisá el mail.');
     if (pass.length < 6) return msg('La contraseña tiene que tener al menos 6 caracteres.');
+    // Las inmobiliarias se suman con una invitación del portal
+    if (mode === 'registro' && !DEMO && !inv?.valid) {
+      return msg(`Para sumar tu inmobiliaria necesitás una invitación. ${askPortal} y te mandamos el link.`, 'warn');
+    }
     const b = $('#auth-btn');
     btnBusy(b, true, 'Un momento…');
     try {
