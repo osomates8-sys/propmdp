@@ -13,7 +13,7 @@ export const CONFIG = {
   // Mail público del portal (opcional, se muestra en el pie de página).
   // El WhatsApp del administrador NO va acá: está en la base de datos y
   // solo lo ven las inmobiliarias registradas (admin.html → Precios y pago).
-  contactEmail: '',
+  contactEmail: 'inmobiliariasmdp@gmail.com',
 
   pageSize: 12,
 };

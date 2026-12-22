@@ -208,7 +208,7 @@ export function mountLayout(active = '') {
       </div>
       <div>
         <h4>Contacto</h4>
-        <ul>${mail}<li><a href="panel.html#registro">¿Sos inmobiliaria? Sumate</a></li><li>Mar del Plata, Buenos Aires</li></ul>
+        <ul><li><a href="https://www.instagram.com/inmobiliariasmdp/" target="_blank" rel="noopener">Instagram @inmobiliariasmdp</a></li>${mail}<li><a href="panel.html#registro">¿Sos inmobiliaria? Sumate</a></li><li>Mar del Plata, Buenos Aires</li></ul>
       </div>
     </div>
     <div class="container footer-bottom">© ${new Date().getFullYear()} ${esc(CONFIG.siteName)} · Las publicaciones son responsabilidad de cada inmobiliaria.</div>`;
