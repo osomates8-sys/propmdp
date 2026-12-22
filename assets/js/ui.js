@@ -3,6 +3,16 @@ import { CONFIG } from './config.js';
 import { DEMO, isFeatured } from './data.js';
 import { OPERACIONES, TIPOS, PERIODOS, ETAPAS } from './catalog.js';
 
+// Siempre con candado: si alguien entra por http al dominio, lo pasamos a https.
+if (location.protocol === 'http:' && /(^|\.)inmobiliariasmdp\.com\.ar$/.test(location.hostname)) {
+  location.replace(`https://${location.host}${location.pathname}${location.search}${location.hash}`);
+}
+// Los links de los mails (confirmar cuenta, cambiar contraseña) a veces llegan a la portada
+// en vez de al panel: los mandamos al panel, que es donde se completan.
+if (/[#&](access_token|error_code)=|type=(recovery|signup|invite|magiclink)/.test(location.hash) && !/panel\.html$/.test(location.pathname)) {
+  location.replace(`panel.html${location.search}${location.hash}`);
+}
+
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
