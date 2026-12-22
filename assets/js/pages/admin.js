@@ -58,7 +58,21 @@ if (!user || !(await isAdmin().catch(() => false))) {
 
 const panelUrl = () => new URL('panel.html', location.href).href;
 const inviteUrl = (code) => `${panelUrl()}?invitacion=${encodeURIComponent(code)}`;
-const inviteMsg = (inv) => `Hola${inv.agency_name ? ` ${inv.agency_name}` : ''}! Te invito a publicar tus propiedades gratis en ${CONFIG.siteName}, el portal de todas las inmobiliarias de Mar del Plata. Creá tu cuenta desde este link y empezá a cargar:\n${inviteUrl(inv.code)}`;
+const inviteMsg = (inv) => [
+  `¡Hola${inv.agency_name ? ` ${inv.agency_name}` : ''}! 👋`,
+  '',
+  `Te invito a sumarte a *${CONFIG.siteName}* (inmobiliariasmdp.com.ar), el nuevo portal con todas las propiedades de Mar del Plata.`,
+  '',
+  '✅ Publicás *gratis*',
+  '✅ Los interesados te escriben directo a tu WhatsApp',
+  '✅ Si ya tenés las propiedades en tu web, pegás el link y se cargan solas (con fotos)',
+  '✅ Ves cuántas visitas y consultas tiene cada aviso',
+  '',
+  'Este es tu link de invitación (es personal, sirve para una sola cuenta):',
+  inviteUrl(inv.code),
+  '',
+  'Creás tu usuario en 1 minuto y ya podés empezar a publicar. Cualquier duda, escribime por acá.',
+].join('\n');
 
 async function renderInvites() {
   $('#tab').innerHTML = `
