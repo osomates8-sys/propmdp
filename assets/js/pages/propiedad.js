@@ -47,73 +47,96 @@ function render(p) {
   const url = shareUrl(p.id);
   const msg = `Hola ${a.name || ''}! Vi esta propiedad en el portal y quiero más información:\n${p.title} (${fmtPrice(p)})\n${url}`;
   const wa = a.whatsapp ? waLink(a.whatsapp, msg) : null;
-  const galleryCls = photos.length === 1 ? 'one' : photos.length === 2 ? 'two' : '';
+  const n = Math.min(photos.length, 5);
+
+  // Lo principal en una línea
+  const m2 = p.covered_m2 || p.total_m2;
+  const line = [
+    p.rooms && `${p.rooms} amb.`,
+    p.bedrooms && `${p.bedrooms} dorm.`,
+    p.bathrooms && `${p.bathrooms} ${p.bathrooms === 1 ? 'baño' : 'baños'}`,
+    m2 && `${fmtNum(m2)} m²${p.covered_m2 ? ' cub.' : ''}`,
+    p.garage && 'cochera',
+  ].filter(Boolean);
+  // Etiquetas de color
+  const tags = [
+    p.credit_ok && ['ok', 'Apto crédito'],
+    p.pets_ok && ['pet', 'Acepta mascotas'],
+    p.sea_view && ['sea', 'Vista al mar'],
+    p.age === 0 && ['new', 'A estrenar'],
+    p.gated && ['gate', p.gated_name ? `Barrio cerrado · ${p.gated_name}` : 'Barrio cerrado'],
+  ].filter(Boolean);
 
   $('#app').innerHTML = `
-  <div class="container">
-    <nav class="breadcrumb">
-      <a href="index.html">Inicio</a> ›
-      <a href="buscar.html?op=${p.operation}">${OPERACIONES[p.operation]}</a> ›
-      <a href="buscar.html?op=${p.operation}&tipo=${p.type}">${esc(TIPOS[p.type])}</a> ›
-      ${p.neighborhood ? `<a href="buscar.html?op=${p.operation}&barrio=${encodeURIComponent(p.neighborhood)}">${esc(p.neighborhood)}</a>` : ''}
-    </nav>
-    <div class="gallery ${galleryCls}">
-      ${photos.slice(0, 3).map((src, i) => `<button type="button" data-i="${i}" aria-label="Ver foto ${i + 1}"><img src="${esc(src)}" alt="${esc(p.title)} — foto ${i + 1}" ${i ? 'loading="lazy"' : ''}></button>`).join('')}
-      ${photos.length > 3 ? `<button type="button" class="btn btn-ghost btn-sm gallery-all" data-i="0" style="cursor:pointer">Ver las ${photos.length} fotos</button>` : ''}
+  <div class="fx">
+    <div class="container">
+      <nav class="breadcrumb">
+        <a href="index.html">Inicio</a> ›
+        <a href="buscar.html?op=${p.operation}">${OPERACIONES[p.operation]}</a> ›
+        <a href="buscar.html?op=${p.operation}&tipo=${p.type}">${esc(TIPOS[p.type])}</a>
+        ${p.neighborhood ? `› <a href="buscar.html?op=${p.operation}&barrio=${encodeURIComponent(p.neighborhood)}">${esc(p.neighborhood)}</a>` : ''}
+      </nav>
     </div>
 
-    <div class="detail-layout">
-      <div>
-        <div class="detail-head">
-          <span class="badge badge-${p.operation}">${OPERACIONES[p.operation]}</span>
-          ${p.status === 'reservada' ? '<span class="badge badge-reserved">Reservada</span>' : ''}
-          <h1>${esc(p.title)}</h1>
-          <div class="card-loc">${icon('pin')}${esc(loc)}</div>
-          <div class="detail-price" style="margin-top:10px">${esc(fmtPrice(p))} ${period ? `<small>${esc(period)}</small>` : ''}</div>
-          ${p.expenses ? `<div class="muted">+ $ ${fmtNum(p.expenses)} de expensas</div>` : ''}
-          <div class="meta-line">
-            <span>${esc(timeAgo(p.created_at))}</span>
-            <span>Código: ${esc(p.id)}</span>
-            ${p.views ? `<span>${icon('eye')} ${fmtNum(p.views)} visitas</span>` : ''}
-            <button class="btn btn-ghost btn-sm" id="share" type="button">${icon('share')} Compartir</button>
-            ${favButton(p.id, true)}
-          </div>
+    <div class="fx-mosaic fx-n${n}">
+      ${photos.slice(0, 5).map((src, i) => `<button type="button" data-i="${i}" aria-label="Ver foto ${i + 1}"><img src="${esc(src)}" alt="${esc(p.title)} — foto ${i + 1}" ${i ? 'loading="lazy"' : ''}></button>`).join('')}
+      ${photos.length > 1 ? `<button type="button" class="fx-allphotos" data-i="0">${icon('grid')} ${photos.length} fotos</button>` : ''}
+    </div>
+
+    <div class="container fx-body">
+      <div class="fx-main">
+        <div class="fx-kicker">
+          <span class="fx-op fx-op-${p.operation}">${OPERACIONES[p.operation]}</span>
+          ${p.status === 'reservada' ? '<span class="fx-op fx-op-res">Reservada</span>' : ''}
+          <span>${esc(TIPOS[p.type])}${p.neighborhood ? ` en ${esc(p.neighborhood)}` : ''}</span>
+        </div>
+        <h1 class="fx-title">${esc(p.title)}</h1>
+        <div class="fx-loc">${icon('pin')}${esc(loc)}</div>
+        ${line.length ? `<p class="fx-line">${line.map(esc).join('<i>·</i>')}</p>` : ''}
+        ${tags.length ? `<div class="fx-tags">${tags.map(([c, t]) => `<span class="fx-tag fx-tag-${c}">${esc(t)}</span>`).join('')}</div>` : ''}
+        <div class="fx-actions">
+          <button class="btn btn-ghost btn-sm" id="share" type="button">${icon('share')} Compartir</button>
+          ${favButton(p.id, true)}
+          <span class="muted">${esc(timeAgo(p.created_at))} · Código ${esc(p.id)}${p.views ? ` · ${fmtNum(p.views)} visitas` : ''}</span>
         </div>
 
-        <div class="panel" style="margin-top:20px">
-          <h2>Características</h2>
-          <dl class="kv">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
-        </div>
-
-        ${p.description ? `<div class="panel"><h2>Descripción</h2><p class="desc">${esc(p.description)}</p></div>` : ''}
-        ${p.amenities?.length ? `<div class="panel"><h2>Comodidades</h2><ul class="amen">${p.amenities.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
-        ${p.lat && p.lng ? `<div class="panel"><h2>Ubicación</h2><div id="detail-map"></div>${p.show_address === false ? '<p class="muted" style="margin:8px 0 0;font-size:.88rem">Ubicación aproximada. La dirección exacta la informa la inmobiliaria.</p>' : ''}</div>` : ''}
+        ${p.description ? `<section class="fx-sec"><h2>Sobre esta propiedad</h2><p class="desc">${esc(p.description)}</p></section>` : ''}
+        <section class="fx-sec"><h2>Ficha técnica</h2>
+          <table class="fx-table">${facts.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</table>
+        </section>
+        ${p.amenities?.length ? `<section class="fx-sec"><h2>Comodidades</h2><div class="fx-amen">${p.amenities.map((x) => `<span>${esc(x)}</span>`).join('')}</div></section>` : ''}
+        ${p.lat && p.lng ? `<section class="fx-sec"><h2>Dónde queda</h2><div id="detail-map" class="fx-map"></div>${p.show_address === false ? '<p class="muted" style="margin:8px 0 0;font-size:.88rem">Ubicación aproximada. La dirección exacta la informa la inmobiliaria.</p>' : ''}</section>` : ''}
       </div>
 
-      <aside>
-        <div class="panel contact-card">
-          <a class="agency-mini" href="inmobiliaria.html?slug=${encodeURIComponent(a.slug || '')}" style="color:inherit;text-decoration:none">
+      <aside class="fx-side">
+        <div class="fx-card contact-card">
+          <div class="fx-price">${esc(fmtPrice(p))}${period ? ` <small>${esc(period)}</small>` : ''}</div>
+          ${p.expenses ? `<div class="fx-exp">+ $ ${fmtNum(p.expenses)} de expensas</div>` : ''}
+          ${wa ? `<a class="btn btn-wa fx-wa" href="${wa}" target="_blank" rel="noopener">${icon('wa')} Consultar por WhatsApp</a>` : ''}
+          <div class="fx-alt">
+            ${a.phone ? `<a href="tel:${esc(String(a.phone).replace(/[^\d+]/g, ''))}">Llamar</a>` : ''}
+            ${a.email ? `<a href="mailto:${esc(a.email)}?subject=${encodeURIComponent(`Consulta: ${p.title} (código ${p.id})`)}&body=${encodeURIComponent(msg)}">Mandar mail</a>` : ''}
+          </div>
+          <a class="fx-agency" href="inmobiliaria.html?slug=${encodeURIComponent(a.slug || '')}">
             <div class="agency-logo">${a.logo_url ? `<img src="${esc(a.logo_url)}" alt="">` : esc((a.name || '?').charAt(0))}</div>
-            <div><b>${esc(a.name || 'Inmobiliaria')}</b><div class="muted" style="font-size:.85rem">${esc(a.license || '')}</div><div style="font-size:.85rem">Ver todas sus propiedades →</div></div>
+            <div><span class="muted">Publica</span><b>${esc(a.name || 'Inmobiliaria')}</b><small>Ver todas sus propiedades →</small></div>
           </a>
-          ${wa ? `<a class="btn btn-wa" href="${wa}" target="_blank" rel="noopener">${icon('wa')} Consultar por WhatsApp</a>` : ''}
-          ${a.phone ? `<a class="btn btn-ghost" href="tel:${esc(String(a.phone).replace(/[^\d+]/g, ''))}">Llamar ${esc(a.phone)}</a>` : ''}
-          ${a.email ? `<a class="btn btn-ghost" href="mailto:${esc(a.email)}?subject=${encodeURIComponent(`Consulta: ${p.title} (código ${p.id})`)}&body=${encodeURIComponent(msg)}">Enviar mail</a>` : ''}
-          ${a.address ? `<p class="muted" style="margin:12px 0 0;font-size:.88rem">${icon('pin')} ${esc(a.address)}</p>` : ''}
         </div>
       </aside>
     </div>
 
-    <section class="section" style="padding-top:0" id="similar-wrap" hidden>
-      <div class="section-head"><h2>Propiedades similares</h2></div>
-      <div class="grid" id="similar"></div>
-    </section>
+    <div class="container">
+      <section class="section" id="similar-wrap" hidden>
+        <div class="section-head"><h2>Te pueden interesar</h2></div>
+        <div class="grid" id="similar"></div>
+      </section>
+    </div>
   </div>
-  ${wa ? `<div class="mobile-cta"><div><b>${esc(fmtPrice(p))}</b>${period ? ` <small class="muted">${esc(period)}</small>` : ''}</div><a class="btn btn-wa" href="${wa}" target="_blank" rel="noopener">${icon('wa')} WhatsApp</a></div>` : ''}`;
+  ${wa ? `<div class="mobile-cta fx-bar"><div><b>${esc(fmtPrice(p))}</b>${period ? ` <small class="muted">${esc(period)}</small>` : ''}<span>${esc(a.name || '')}</span></div><a class="btn btn-wa" href="${wa}" target="_blank" rel="noopener">${icon('wa')} WhatsApp</a></div>` : ''}`;
   if (wa) document.body.classList.add('has-mobile-cta');
 
   // Galería con visor
-  $$('.gallery [data-i]').forEach((b) => b.addEventListener('click', () => lightbox(photos, Number(b.dataset.i))));
+  $$('.fx-mosaic [data-i]').forEach((b) => b.addEventListener('click', () => lightbox(photos, Number(b.dataset.i))));
 
   // Estadística de consultas: cada clic en WhatsApp, teléfono o mail se registra
   document.addEventListener('click', (e) => {
@@ -133,8 +156,8 @@ function render(p) {
   if (p.lat && p.lng) {
     loadLeaflet().then((L) => {
       const map = baseMap(L, $('#detail-map'), [p.lat, p.lng], p.show_address === false ? 15 : 16);
-      if (p.show_address === false) L.circle([p.lat, p.lng], { radius: 250, color: '#1b74c4' }).addTo(map);
-      else L.marker([p.lat, p.lng]).addTo(map);
+      if (p.show_address === false) L.circle([p.lat, p.lng], { radius: 250, color: '#ff4f2e' }).addTo(map);
+      else L.marker([p.lat, p.lng], { icon: L.divIcon({ className: 'fx-pin', html: '<span></span>', iconSize: null }) }).addTo(map);
     }).catch(() => {});
   }
 
