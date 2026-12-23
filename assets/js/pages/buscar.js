@@ -33,75 +33,86 @@ let state = readState();
 mountLayout({ venta: 'comprar', alquiler: 'alquilar', temporario: 'temporario' }[state.op] || '');
 
 // ---- maquetado ----------------------------------------------------------
+const pop = (id, label, body) => `
+  <details class="sx-pop" id="${id}">
+    <summary><span class="sx-pop-l">${label}</span><span class="sx-pop-v"></span>${icon('chev')}</summary>
+    <div class="sx-pop-panel">${body}</div>
+  </details>`;
+
 $('#app').innerHTML = `
-<div class="container search-layout">
-  <aside class="filters" id="filters" aria-label="Filtros">
-    <h3>Filtros <button class="btn btn-ghost btn-sm filters-close" type="button">${icon('close')} Cerrar</button></h3>
-    <div class="field">
-      <label>Operación</label>
-      <div class="seg" id="f-op">
-        <button type="button" data-v="">Todas</button>
+<div class="sx">
+  <div class="sx-top">
+    <div class="container">
+      <div class="sx-ops" id="f-op" role="group" aria-label="Operación">
+        <button type="button" data-v="">Todo</button>
         ${Object.entries(OPERACIONES).map(([k, v]) => `<button type="button" data-v="${k}">${v}</button>`).join('')}
       </div>
-    </div>
-    <div class="field"><label for="f-tipo">Tipo de propiedad</label><select id="f-tipo">${optionList(TIPOS, '', 'Todos')}</select></div>
-    <div class="field"><label for="f-barrio">Barrio</label><select id="f-barrio">${optionList(Object.keys(BARRIOS).sort(), '', 'Todos los barrios')}</select></div>
-    <div class="field">
-      <label>Precio</label>
-      <div class="price-row">
-        <select id="f-moneda" aria-label="Moneda"><option value="USD">US$</option><option value="ARS">$</option></select>
-        <input id="f-pmin" type="number" inputmode="numeric" min="0" placeholder="Desde" aria-label="Precio desde">
-        <input id="f-pmax" type="number" inputmode="numeric" min="0" placeholder="Hasta" aria-label="Precio hasta">
+      <div class="sx-bar" id="filters" aria-label="Filtros">
+        <label class="sx-q">${icon('search')}<input id="f-q" type="search" placeholder="Palabra clave: pileta, balcón…" aria-label="Palabras clave"></label>
+        <div class="sx-sel"><select id="f-tipo" aria-label="Tipo de propiedad">${optionList(TIPOS, '', 'Cualquier tipo')}</select></div>
+        <div class="sx-sel"><select id="f-barrio" aria-label="Barrio">${optionList(Object.keys(BARRIOS).sort(), '', 'Todos los barrios')}</select></div>
+        ${pop('p-precio', 'Precio', `
+          <div class="price-row">
+            <select id="f-moneda" aria-label="Moneda"><option value="USD">US$</option><option value="ARS">$</option></select>
+            <input id="f-pmin" type="number" inputmode="numeric" min="0" placeholder="Desde" aria-label="Precio desde">
+            <input id="f-pmax" type="number" inputmode="numeric" min="0" placeholder="Hasta" aria-label="Precio hasta">
+          </div>
+          <button class="btn btn-block sx-ok" type="button">Listo</button>`)}
+        ${pop('p-amb', 'Ambientes', `
+          <div class="seg" id="f-amb">
+            <button type="button" data-v="">Todos</button>
+            ${[1, 2, 3, 4].map((n) => `<button type="button" data-v="${n}">${n}</button>`).join('')}
+            <button type="button" data-v="5">5+</button>
+          </div>
+          <button class="btn btn-block sx-ok" type="button">Listo</button>`)}
+        ${pop('p-mas', 'Más filtros', `
+          <div class="row">
+            <div class="field"><label for="f-dorm">Dormitorios</label><select id="f-dorm">${optionList({ 1: '1 o más', 2: '2 o más', 3: '3 o más', 4: '4 o más' }, '', 'Indistinto')}</select></div>
+            <div class="field"><label for="f-banos">Baños</label><select id="f-banos">${optionList({ 1: '1 o más', 2: '2 o más', 3: '3 o más' }, '', 'Indistinto')}</select></div>
+          </div>
+          <div class="sx-checks">
+            <label class="check"><input type="checkbox" id="f-cochera"> Con cochera</label>
+            <label class="check"><input type="checkbox" id="f-credito"> Apto crédito</label>
+            <label class="check"><input type="checkbox" id="f-mascotas"> Acepta mascotas</label>
+            <label class="check"><input type="checkbox" id="f-mar"> Vista al mar</label>
+            <label class="check"><input type="checkbox" id="f-cerrado"> En barrio cerrado</label>
+          </div>
+          <div class="sx-pop-foot">
+            <button class="btn btn-ghost" id="f-clear" type="button">Limpiar todo</button>
+            <button class="btn" id="f-apply" type="button">Ver resultados</button>
+          </div>`)}
       </div>
     </div>
-    <div class="field">
-      <label>Ambientes</label>
-      <div class="seg" id="f-amb">
-        <button type="button" data-v="">Todos</button>
-        ${[1, 2, 3, 4].map((n) => `<button type="button" data-v="${n}">${n}</button>`).join('')}
-        <button type="button" data-v="5">5+</button>
-      </div>
-    </div>
-    <div class="row">
-      <div class="field"><label for="f-dorm">Dormitorios</label><select id="f-dorm">${optionList({ 1: '1 o más', 2: '2 o más', 3: '3 o más', 4: '4 o más' }, '', 'Indistinto')}</select></div>
-      <div class="field"><label for="f-banos">Baños</label><select id="f-banos">${optionList({ 1: '1 o más', 2: '2 o más', 3: '3 o más' }, '', 'Indistinto')}</select></div>
-    </div>
-    <div class="field" style="display:grid;gap:8px">
-      <label class="check"><input type="checkbox" id="f-cochera"> Con cochera</label>
-      <label class="check"><input type="checkbox" id="f-credito"> Apto crédito</label>
-      <label class="check"><input type="checkbox" id="f-mascotas"> Acepta mascotas</label>
-      <label class="check"><input type="checkbox" id="f-mar"> Vista al mar</label>
-      <label class="check"><input type="checkbox" id="f-cerrado"> En barrio cerrado</label>
-    </div>
-    <div class="field"><label for="f-q">Palabras clave</label><input id="f-q" type="search" placeholder="Ej: pileta, balcón, Güemes"></div>
-    <div class="filters-apply"><button class="btn btn-block" id="f-apply" type="button">Ver resultados</button>
-    <button class="btn btn-ghost btn-block" id="f-clear" type="button" style="margin-top:8px">Limpiar filtros</button></div>
-  </aside>
+  </div>
 
-  <section>
-    <div class="results-bar">
-      <h1 id="r-title">Propiedades en Mar del Plata</h1>
-      <div class="results-tools">
-        <button class="btn btn-ghost btn-sm filters-open" type="button">${icon('filter')} Filtros</button>
-        <select id="f-orden" aria-label="Ordenar">
-          <option value="">Más relevantes</option>
-          <option value="recientes">Más recientes</option>
-          <option value="precio_asc">Menor precio</option>
-          <option value="precio_desc">Mayor precio</option>
-          <option value="m2">Más metros</option>
-        </select>
-        <div class="view-toggle" role="group" aria-label="Vista">
-          <button type="button" data-view="lista">${icon('grid')}<span>Lista</span></button>
-          <button type="button" data-view="mapa">${icon('map')}<span>Mapa</span></button>
+  <div class="sx-body" id="sx-body">
+    <section class="sx-list">
+      <div class="sx-head">
+        <div>
+          <h1 id="r-title">Propiedades en Mar del Plata</h1>
+          <div class="active-filters" id="chips"></div>
+        </div>
+        <div class="sx-tools">
+          <select id="f-orden" aria-label="Ordenar">
+            <option value="">Más relevantes</option>
+            <option value="recientes">Más recientes</option>
+            <option value="precio_asc">Menor precio</option>
+            <option value="precio_desc">Mayor precio</option>
+            <option value="m2">Más metros</option>
+          </select>
+          <button class="sx-maptg" id="map-toggle" type="button">${icon('map')}<span>Mapa</span></button>
         </div>
       </div>
-    </div>
-    <div class="alert-bar"><div class="active-filters" id="chips"></div>
-      <button class="btn btn-ghost btn-sm" id="alert-btn" type="button">🔔 Avisame cuando entre algo así</button></div>
-    <div id="r-list"><div class="grid">${skeletonCards(6)}</div></div>
-    <div id="r-map" hidden><div id="results-map"></div></div>
-    <nav class="pager" id="pager" aria-label="Páginas"></nav>
-  </section>
+      <button class="sx-alert" id="alert-btn" type="button">
+        <span class="sx-alert-ic">🔔</span>
+        <span><b>Avisame cuando entre algo así</b><small>Te mandamos un mail con cada propiedad nueva que coincida.</small></span>
+        ${icon('arrow')}
+      </button>
+      <div id="r-list"><div class="grid">${skeletonCards(6)}</div></div>
+      <nav class="pager" id="pager" aria-label="Páginas"></nav>
+    </section>
+    <aside class="sx-mapwrap" id="r-map"><div id="results-map"></div></aside>
+  </div>
 </div>`;
 
 // ---- sincronizar controles con el estado -------------------------------
@@ -118,7 +129,17 @@ function paintControls() {
   BOOL.forEach((k) => { $(`#f-${k}`).checked = !!state[k]; });
   $('#f-q').value = state.q || '';
   $('#f-orden').value = state.orden || '';
-  $$('.view-toggle button').forEach((b) => b.setAttribute('aria-pressed', String((state.vista || 'lista') === b.dataset.view)));
+  $('#map-toggle').setAttribute('aria-pressed', String(mapOn()));
+  const sym = state.moneda === 'USD' ? 'US$' : '$';
+  const k = (n) => (n >= 1e6 ? `${+(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : n);
+  const precio = state.pmin && state.pmax ? `${sym}${k(state.pmin)}–${k(state.pmax)}` : state.pmax ? `hasta ${sym}${k(state.pmax)}` : state.pmin ? `desde ${sym}${k(state.pmin)}` : '';
+  const mas = ['dorm', 'banos', ...BOOL].filter((x) => state[x]).length;
+  [['#p-precio', precio], ['#p-amb', state.amb ? (state.amb >= 5 ? '5+' : String(state.amb)) : ''], ['#p-mas', mas ? String(mas) : '']].forEach(([sel, v]) => {
+    $(`${sel} .sx-pop-v`).textContent = v;
+    $(sel).classList.toggle('on', !!v);
+  });
+  $('#f-tipo').parentElement.classList.toggle('on', !!state.tipo);
+  $('#f-barrio').parentElement.classList.toggle('on', !!state.barrio);
 }
 
 function readControls() {
@@ -142,34 +163,38 @@ function apply(next, { push = true } = {}) {
   run();
 }
 
-// Cambios instantáneos (escritorio); en celular se aplica con el botón.
-const isMobile = () => matchMedia('(max-width: 920px)').matches;
-const auto = () => { if (!isMobile()) apply(readControls()); };
+// Mapa al lado en compu; en celular se elige lista o mapa.
+const isDesk = () => matchMedia('(min-width: 1100px)').matches;
+function mapOn() { return state.vista === 'mapa' || (state.vista !== 'lista' && isDesk()); }
+const auto = () => apply(readControls());
+const closePops = (except) => $$('.sx-pop[open]').forEach((d) => { if (d !== except) d.open = false; });
+$$('.sx-pop').forEach((d) => d.addEventListener('toggle', () => { if (d.open) closePops(d); document.body.classList.toggle('sx-sheet', !!$('.sx-pop[open]') && !isDesk()); }));
+document.addEventListener('click', (e) => { if (!e.target.closest('.sx-pop')) closePops(); });
+$$('.sx-ok').forEach((b) => b.addEventListener('click', () => { apply(readControls()); closePops(); }));
 
 $$('#f-op button').forEach((b) => b.addEventListener('click', () => {
   state.op = b.dataset.v || undefined;
   const s = readControls();
   if (!s.pmin && !s.pmax) s.moneda = s.op && s.op !== 'venta' ? 'ARS' : 'USD';
   $('#f-moneda').value = s.moneda;
-  paintControls();
-  if (!isMobile()) apply(s);
+  apply(s);
 }));
 $$('#f-amb button').forEach((b) => b.addEventListener('click', () => {
   state.amb = Number(b.dataset.v) || undefined;
   paintControls();
   auto();
 }));
-['#f-tipo', '#f-barrio', '#f-dorm', '#f-banos', '#f-moneda', ...BOOL.map((k) => `#f-${k}`)].forEach((sel) => $(sel).addEventListener('change', auto));
-['#f-pmin', '#f-pmax', '#f-q'].forEach((sel) => $(sel).addEventListener('change', auto));
+['#f-tipo', '#f-barrio', '#f-dorm', '#f-banos', ...BOOL.map((k) => `#f-${k}`)].forEach((sel) => $(sel).addEventListener('change', auto));
+['#f-q'].forEach((sel) => $(sel).addEventListener('change', auto));
+$$('#f-pmin, #f-pmax').forEach((i) => i.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); apply(readControls()); closePops(); } }));
 $('#f-q').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); apply(readControls()); closeFilters(); } });
 $('#f-orden').addEventListener('change', () => { state.orden = $('#f-orden').value || undefined; apply({ ...state, page: 1 }); });
 $('#f-apply').addEventListener('click', () => { apply(readControls()); closeFilters(); });
 $('#f-clear').addEventListener('click', () => { apply({ op: state.op, vista: state.vista }); closeFilters(); });
-$$('.view-toggle button').forEach((b) => b.addEventListener('click', () => { state.vista = b.dataset.view === 'lista' ? undefined : 'mapa'; apply({ ...state }, { push: false }); }));
-$('.filters-open').addEventListener('click', () => { $('#filters').classList.add('open'); document.body.style.overflow = 'hidden'; });
-function closeFilters() { $('#filters').classList.remove('open'); document.body.style.overflow = ''; }
-$('.filters-close').addEventListener('click', closeFilters);
+$('#map-toggle').addEventListener('click', () => { state.vista = mapOn() ? 'lista' : 'mapa'; apply({ ...state }, { push: false }); });
+function closeFilters() { closePops(); }
 window.addEventListener('popstate', () => { state = readState(); paintControls(); run(); });
+matchMedia('(min-width: 1100px)').addEventListener('change', () => { paintControls(); run(); });
 
 // ---- resultados ---------------------------------------------------------
 function titleFor(s, total) {
@@ -220,32 +245,38 @@ function pager(total, page) {
   }));
 }
 
-let map = null; let layer = null; let runId = 0;
+let map = null; let layer = null; let runId = 0; let markers = {};
+// Al pasar por una tarjeta se resalta su precio en el mapa
+function hoverLink() {
+  $$('#r-list .card').forEach((c) => {
+    const id = (c.getAttribute('href') || '').match(/(\d+)(?:\.html)?$/)?.[1];
+    if (!id) return;
+    c.addEventListener('mouseenter', () => markers[id]?.getElement()?.classList.add('hot'));
+    c.addEventListener('mouseleave', () => markers[id]?.getElement()?.classList.remove('hot'));
+  });
+}
 async function run() {
   const id = ++runId;
   chips(state);
-  const isMap = state.vista === 'mapa';
-  $('#r-list').hidden = isMap;
-  $('#r-map').hidden = !isMap;
-  if (!isMap) $('#r-list').innerHTML = `<div class="grid">${skeletonCards(6)}</div>`;
+  const withMap = mapOn();
+  $('#sx-body').classList.toggle('with-map', withMap);
+  $('#sx-body').classList.toggle('map-only', withMap && !isDesk());
+  $('#r-list').innerHTML = `<div class="grid">${skeletonCards(withMap ? 4 : 6)}</div>`;
   try {
     const { items, total } = await searchProperties({ ...state, orden: state.orden || '' });
     if (id !== runId) return;
     const t = titleFor(state, total);
     $('#r-title').textContent = t;
     setMeta(t, `${t}. Fotos, precios y contacto directo con inmobiliarias de Mar del Plata.`);
-    if (isMap) {
-      $('#pager').innerHTML = '';
-      await drawMap();
-      return;
-    }
+    if (withMap) drawMap().catch(() => {});
     if (!items.length) {
-      $('#r-list').innerHTML = `<div class="empty"><h2>No encontramos propiedades</h2><p class="muted">Probá sacando algún filtro, o dejanos tu búsqueda y las inmobiliarias te avisan cuando aparezca algo.</p><div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><button class="btn btn-ghost" id="e-clear">Limpiar filtros</button><a class="btn btn-accent" href="busco.html?${new URLSearchParams({ op: state.op || 'venta', ...(state.tipo ? { tipo: state.tipo } : {}), ...(state.barrio ? { barrio: state.barrio } : {}) })}">Dejar mi búsqueda</a></div></div>`;
+      $('#r-list').innerHTML = `<div class="sx-empty"><span class="sx-empty-n">0</span><h2>Todavía no hay propiedades con estos filtros</h2><p class="muted">Las inmobiliarias de Mar del Plata se están sumando. Dejanos lo que buscás y te escriben cuando tengan algo.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-ghost" id="e-clear">Limpiar filtros</button><a class="btn btn-accent" href="busco.html?${new URLSearchParams({ op: state.op || 'venta', ...(state.tipo ? { tipo: state.tipo } : {}), ...(state.barrio ? { barrio: state.barrio } : {}) })}">Dejar mi búsqueda</a></div></div>`;
       $('#e-clear').addEventListener('click', () => apply({ op: state.op }));
     } else {
       $('#r-list').innerHTML = `<div class="grid">${items.map(card).join('')}</div>`;
     }
     pager(total, state.page || 1);
+    hoverLink();
   } catch (err) {
     console.error(err);
     $('#r-list').innerHTML = `<div class="empty"><h2>Algo salió mal</h2><p class="muted">No pudimos cargar las propiedades. Probá de nuevo en un rato.</p></div>`;
@@ -254,13 +285,14 @@ async function run() {
 
 async function drawMap() {
   const L = await loadLeaflet();
-  if (!map) map = baseMap(L, $('#results-map'), MDP_CENTER, 13);
+  if (!map) map = baseMap(L, $('#results-map'), MDP_CENTER, 12);
   setTimeout(() => map.invalidateSize(), 50);
   const pts = (await searchMapPoints({ ...state })).filter((p) => p.lat && p.lng);
   if (layer) layer.remove();
   layer = L.layerGroup().addTo(map);
+  markers = {};
   pts.forEach((p) => {
-    L.marker([p.lat, p.lng], { icon: priceMarker(L, p) }).addTo(layer).bindPopup(`
+    markers[p.id] = L.marker([p.lat, p.lng], { icon: priceMarker(L, p) }).addTo(layer).bindPopup(`
       <a class="map-pop" href="${propUrl(p)}">
         <img src="${esc(photoOf(p))}" alt="">
         <b>${esc(fmtPrice(p))}</b>
