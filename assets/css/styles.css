@@ -656,3 +656,29 @@ details.more[open] > summary::before { content: "− "; }
   .sx-tools { width: 100%; }
   .sx-tools select { flex: 1; }
 }
+
+/* ===================== Buscador de la portada ===================== */
+.hs { margin-top: 30px; max-width: 700px; }
+.hs-tabs { display: inline-flex; gap: 4px; background: rgba(0, 0, 0, .06); padding: 4px; border-radius: 999px; margin-bottom: 12px; }
+.hs-tabs button { border: 0; background: transparent; font: inherit; font-weight: 700; font-size: .95rem; color: var(--muted); padding: 9px 20px; border-radius: 999px; cursor: pointer; transition: background .15s, color .15s; }
+.hs-tabs button:hover { color: var(--ink); }
+.hs-tabs button[aria-selected="true"] { background: #fff; color: var(--ink); box-shadow: 0 2px 8px rgba(0, 0, 0, .08); }
+.hs-box { display: flex; align-items: stretch; background: #fff; border-radius: 22px; padding: 8px; box-shadow: 0 18px 50px -18px rgba(20, 20, 30, .28), 0 0 0 1px var(--line); }
+.hs-f { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 8px 16px; margin: 0; border-radius: 16px; cursor: pointer; position: relative; font-size: 1rem; font-weight: 400; transition: background .15s; }
+.hs-f + .hs-f::before { content: ''; position: absolute; left: 0; top: 22%; bottom: 22%; width: 1px; background: var(--line); }
+.hs-f:hover, .hs-f:focus-within { background: var(--sand); }
+.hs-f small { font-size: .72rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--ink); }
+.hs-f select { -webkit-appearance: none; appearance: none; min-height: 0; border-radius: 0; border: 0; background-color: transparent; padding: 0 22px 0 0; height: auto; font: inherit; font-size: .98rem; color: var(--ink); font-weight: 500; cursor: pointer; box-shadow: none; width: 100%; text-overflow: ellipsis; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ff4f2e' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 0 center / 14px; }
+.hs-f select:focus { outline: none; color: var(--ink); }
+.hs-go { flex: none; display: inline-flex; align-items: center; gap: 8px; border: 0; background: var(--accent); color: #fff; font: inherit; font-weight: 800; font-size: 1rem; padding: 0 24px; border-radius: 16px; cursor: pointer; transition: background .15s, transform .15s; }
+.hs-go:hover { background: var(--accent-dark); transform: translateY(-1px); }
+.hs-go svg { width: 20px; height: 20px; }
+@media (max-width: 720px) {
+  .hs-tabs { display: flex; }
+  .hs-tabs button { flex: 1; padding: 9px 8px; }
+  .hs-box { flex-direction: column; padding: 6px; }
+  .hs-f { padding: 12px 14px; }
+  .hs-f select { font-size: 1.05rem; }
+  .hs-f + .hs-f::before { left: 14px; right: 14px; top: 0; bottom: auto; width: auto; height: 1px; }
+  .hs-go { justify-content: center; height: 54px; margin-top: 4px; }
+}

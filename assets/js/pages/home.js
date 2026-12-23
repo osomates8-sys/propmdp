@@ -10,13 +10,6 @@ const PRECIOS = {
   alquiler: { moneda: 'ARS', opts: [[400000, '$ 400.000'], [600000, '$ 600.000'], [800000, '$ 800.000'], [1200000, '$ 1.200.000'], [2000000, '$ 2.000.000']] },
   temporario: { moneda: 'ARS', opts: [[60000, '$ 60.000'], [100000, '$ 100.000'], [150000, '$ 150.000'], [250000, '$ 250.000']] },
 };
-const OPS = { venta: 'comprar', alquiler: 'alquilar', temporario: 'alquilar por temporada' };
-// "un departamento", "una casa"…
-const conArticulo = (k, label) => {
-  const l = label.split(' / ')[0].toLowerCase().replace(/^ph$/, 'PH');
-  const fem = ['casa', 'oficina', 'cochera', 'quinta'].includes(k);
-  return `${fem ? 'una' : 'un'} ${l}`;
-};
 const BARRIOS_TOP = ['Centro', 'La Perla', 'Güemes', 'Playa Grande', 'Los Troncos', 'Chauvín', 'Plaza Mitre', 'Constitución', 'Punta Mogotes', 'Bosque Peralta Ramos', 'Sierra de los Padres', 'Stella Maris'];
 
 $('#app').innerHTML = `
@@ -25,15 +18,19 @@ $('#app').innerHTML = `
     <div class="hx-copy">
       <span class="hx-eyebrow">${icon('pin')} El portal de las inmobiliarias de Mar del Plata</span>
       <h1>Encontrá tu lugar<br>en <em>Mar del Plata.</em></h1>
-      <form class="phrase" id="hero-search" role="search" aria-label="Buscar propiedades">
-        <span>Quiero</span>
-        <label class="pick"><span class="sr-only">Operación</span><select id="hs-op">${Object.entries(OPS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
-        <label class="pick"><span class="sr-only">Tipo</span><select id="hs-tipo"><option value="">una propiedad</option>${Object.entries(TIPOS).map(([k, v]) => `<option value="${k}">${esc(conArticulo(k, v))}</option>`).join('')}</select></label>
-        <span>en</span>
-        <label class="pick"><span class="sr-only">Barrio</span><select id="hs-barrio"><option value="">cualquier barrio</option>${Object.keys(BARRIOS).sort().map((b) => `<option>${esc(b)}</option>`).join('')}</select></label>
-        <span>hasta</span>
-        <label class="pick"><span class="sr-only">Precio</span><select id="hs-precio"></select></label>
-        <button class="btn btn-accent hx-go" type="submit">Ver propiedades ${icon('search')}</button>
+      <form class="hs" id="hero-search" role="search" aria-label="Buscar propiedades">
+        <input type="hidden" id="hs-op" value="venta">
+        <div class="hs-tabs" role="tablist" aria-label="Operación">
+          <button type="button" role="tab" data-op="venta" aria-selected="true">Comprar</button>
+          <button type="button" role="tab" data-op="alquiler" aria-selected="false">Alquilar</button>
+          <button type="button" role="tab" data-op="temporario" aria-selected="false">Temporada</button>
+        </div>
+        <div class="hs-box">
+          <label class="hs-f"><small>Tipo</small><select id="hs-tipo"><option value="">Todas las propiedades</option>${Object.entries(TIPOS).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select></label>
+          <label class="hs-f"><small>Barrio</small><select id="hs-barrio"><option value="">Todo Mar del Plata</option>${Object.keys(BARRIOS).sort().map((b) => `<option>${esc(b)}</option>`).join('')}</select></label>
+          <label class="hs-f"><small>Precio máximo</small><select id="hs-precio"></select></label>
+          <button class="hs-go" type="submit" aria-label="Buscar">${icon('search')}<span>Buscar</span></button>
+        </div>
       </form>
       <div class="hx-links">
         <a href="emprendimientos.html">Emprendimientos</a>
@@ -125,23 +122,17 @@ $('#app').innerHTML = `
   </div>
 </section>`;
 
-// ---------- Buscador en forma de frase ----------
+// ---------- Buscador ----------
 function fillPrices() {
   const op = $('#hs-op').value;
-  $('#hs-precio').innerHTML = `<option value="">cualquier precio</option>` + PRECIOS[op].opts.map(([v, l]) => `<option value="${v}">${l}</option>`).join('');
+  $('#hs-precio').innerHTML = `<option value="">Sin límite</option>` + PRECIOS[op].opts.map(([v, l]) => `<option value="${v}">${l}</option>`).join('');
 }
-// El select se ajusta al ancho de la opción elegida, como una palabra más de la frase
-const fit = (sel) => {
-  const m = document.createElement('span');
-  m.className = 'pick-measure';
-  m.textContent = sel.options[sel.selectedIndex]?.text || '';
-  document.body.append(m);
-  sel.style.width = `${m.offsetWidth + 34}px`;
-  m.remove();
-};
 fillPrices();
-$$('.phrase select').forEach((s) => { fit(s); s.addEventListener('change', () => { if (s.id === 'hs-op') { fillPrices(); fit($('#hs-precio')); } fit(s); }); });
-document.fonts?.ready.then(() => $$('.phrase select').forEach(fit));
+$$('.hs-tabs button').forEach((t) => t.addEventListener('click', () => {
+  $$('.hs-tabs button').forEach((x) => x.setAttribute('aria-selected', String(x === t)));
+  $('#hs-op').value = t.dataset.op;
+  fillPrices();
+}));
 $('#hero-search').addEventListener('submit', (e) => {
   e.preventDefault();
   const op = $('#hs-op').value;
