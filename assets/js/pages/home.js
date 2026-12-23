@@ -26,8 +26,8 @@ $('#app').innerHTML = `
           <button type="button" role="tab" data-op="temporario" aria-selected="false">Temporada</button>
         </div>
         <div class="hs-box">
-          <label class="hs-f"><small>Tipo</small><select id="hs-tipo"><option value="">Todas las propiedades</option>${Object.entries(TIPOS).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select></label>
-          <label class="hs-f"><small>Barrio</small><select id="hs-barrio"><option value="">Todo Mar del Plata</option>${Object.keys(BARRIOS).sort().map((b) => `<option>${esc(b)}</option>`).join('')}</select></label>
+          <label class="hs-f"><small>Tipo</small><select id="hs-tipo"><option value="">Todos los tipos</option>${Object.entries(TIPOS).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select></label>
+          <label class="hs-f"><small>Barrio</small><select id="hs-barrio"><option value="">Todos</option>${Object.keys(BARRIOS).sort().map((b) => `<option>${esc(b)}</option>`).join('')}</select></label>
           <label class="hs-f"><small>Precio máximo</small><select id="hs-precio"></select></label>
           <button class="hs-go" type="submit" aria-label="Buscar">${icon('search')}<span>Buscar</span></button>
         </div>
